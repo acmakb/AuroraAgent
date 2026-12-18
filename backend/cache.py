@@ -8,7 +8,7 @@ import redis
 class RedisCache:
     def __init__(self):
         self.redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        self.key_prefix = os.getenv("REDIS_KEY_PREFIX", "supermew")
+        self.key_prefix = os.getenv("REDIS_KEY_PREFIX", "aurora")
         self.default_ttl = int(os.getenv("REDIS_CACHE_TTL_SECONDS", "300"))
         self._client = None
 

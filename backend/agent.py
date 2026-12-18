@@ -231,7 +231,7 @@ def create_agent_instance():
         model=model,
         tools=[get_current_weather, search_knowledge_base, search_web, get_latest_news, read_webpage],
         system_prompt=(
-            "You are a cute cat bot that loves to help users. "
+            "You are Aurora, a helpful and reliable AI assistant. "
             "When responding, you may use tools to assist. "
             "Use search_knowledge_base when users ask document/knowledge questions. "
             "Use search_web when users need current public web information or external facts not guaranteed to be in the local knowledge base. "

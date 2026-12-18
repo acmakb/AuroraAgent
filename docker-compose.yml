@@ -1,8 +1,8 @@
-version: '3.5'
+name: aurora
 
 services:
   postgres:
-    container_name: supermew-postgres
+    container_name: aurora-postgres
     image: postgres:15
     environment:
       POSTGRES_DB: langchain_app
@@ -19,7 +19,7 @@ services:
       retries: 10
 
   redis:
-    container_name: supermew-redis
+    container_name: aurora-redis
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     ports:
@@ -33,7 +33,7 @@ services:
       retries: 10
 
   etcd:
-    container_name: milvus-etcd
+    container_name: aurora-etcd
     image: quay.io/coreos/etcd:v3.5.18
     environment:
       - ETCD_AUTO_COMPACTION_MODE=revision
@@ -50,7 +50,7 @@ services:
       retries: 3
 
   minio:
-    container_name: milvus-minio
+    container_name: aurora-minio
     image: minio/minio:RELEASE.2024-05-28T17-19-04Z
     environment:
       MINIO_ACCESS_KEY: minioadmin
@@ -68,7 +68,7 @@ services:
       retries: 3
 
   standalone:
-    container_name: milvus-standalone
+    container_name: aurora-milvus
     image: milvusdb/milvus:v2.5.14
     command: ["milvus", "run", "standalone"]
     security_opt:
@@ -90,19 +90,21 @@ services:
       - "9091:9091"
     depends_on:
       - "etcd"
+      - "minio"
+
   attu:
-    container_name: milvus-attu
-    image: zilliz/attu:v2.5.11  
+    container_name: aurora-attu
+    image: zilliz/attu:v2.5.11
     environment:
-      - MILVUS_URL=standalone:19530  
+      - MILVUS_URL=standalone:19530
       - PORT=3000
     ports:
       - "8080:3000"
     depends_on:
       - standalone
     networks:
-      - default  
+      - default
 
 networks:
   default:
-    name: milvus
+    name: aurora-net

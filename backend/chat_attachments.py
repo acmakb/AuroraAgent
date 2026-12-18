@@ -71,7 +71,7 @@ def _decode_text_bytes(payload: bytes) -> str:
 
 
 def _load_document_text(filename: str, payload: bytes, suffix: str) -> str:
-    with tempfile.TemporaryDirectory(prefix="supermew-chat-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="aurora-chat-") as temp_dir:
         temp_path = Path(temp_dir) / filename
         temp_path.write_bytes(payload)
 

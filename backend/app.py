@@ -7,12 +7,12 @@ import os
 import api as api_module
 from database import init_db
 
-BASE_DIR = Path(__file__).resolve().parent.parent  #SuperMew/
+BASE_DIR = Path(__file__).resolve().parent.parent  # AuroraAgent/
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Cute Cat Bot API") # 创造应用 
+    app = FastAPI(title="Aurora Agent API") # 创造应用 
 
     @app.on_event("startup")
     async def _startup_init_db():
