@@ -1,28 +1,19 @@
+from typing import List, Optional
 from pydantic import BaseModel, ConfigDict
-from typing import Optional, List
 
-
-# models.py  → 数据库结构（存数据）
-# schemas.py → API输入输出格式（传数据）
 
 class RegisterRequest(BaseModel):
     username: str
     password: str
     role: Optional[str] = "user"
-    admin_code: Optional[str] = None # 管理员邀请码
+    admin_code: Optional[str] = None
 
-# 登录请求的数据格式，包含用户名和密码。json {"username": "alice", "password": "secret"}
 
 class LoginRequest(BaseModel):
     username: str
     password: str
 
-# 登录返回 的数据格式，包含访问令牌、令牌类型、用户名和角色。json {"access_token": {
-#   "access_token": "...",
-#   "token_type": "bearer",
-#   "username": "zhangsan",
-#   "role": "user"
-# }
+
 class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -35,11 +26,6 @@ class CurrentUserResponse(BaseModel):
     role: str
 
 
-# {
-#   "message": "什么是Redis？",
-#   "session_id": "abc123"
-# }
-
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = "default_session"
@@ -49,9 +35,12 @@ class RetrievedChunk(BaseModel):
     filename: str
     page_number: Optional[str | int] = None
     text: Optional[str] = None
+    context_prefix: Optional[str] = None
     score: Optional[float] = None
     rrf_rank: Optional[int] = None
     rerank_score: Optional[float] = None
+    merged_from_children: Optional[bool] = None
+    merged_child_count: Optional[int] = None
 
 
 class RagTrace(BaseModel):
@@ -74,10 +63,15 @@ class RagTrace(BaseModel):
     rewrite_query: Optional[str] = None
     rerank_enabled: Optional[bool] = None
     rerank_applied: Optional[bool] = None
+    rerank_provider: Optional[str] = None
     rerank_model: Optional[str] = None
     rerank_endpoint: Optional[str] = None
     rerank_error: Optional[str] = None
+    rerank_latency_ms: Optional[float] = None
     retrieval_mode: Optional[str] = None
+    native_bm25: Optional[bool] = None
+    contextual_chunks_count: Optional[int] = None
+    retrieval_latency_ms: Optional[float] = None
     candidate_k: Optional[int] = None
     leaf_retrieve_level: Optional[int] = None
     auto_merge_enabled: Optional[bool] = None
@@ -89,7 +83,7 @@ class RagTrace(BaseModel):
     initial_retrieved_chunks: Optional[List[RetrievedChunk]] = None
     expanded_retrieved_chunks: Optional[List[RetrievedChunk]] = None
 
-# 你不仅返回回答，还返回 RAG 过程！
+
 class ChatResponse(BaseModel):
     response: str
     rag_trace: Optional[RagTrace] = None
@@ -136,6 +130,32 @@ class DocumentUploadResponse(BaseModel):
     filename: str
     chunks_processed: int
     message: str
+    job_id: Optional[str] = None
+    status: str = "completed"
+    file_hash: Optional[str] = None
+    contextual_enabled: Optional[bool] = None
+
+
+class IngestionJobInfo(BaseModel):
+    job_id: str
+    filename: str
+    file_hash: str
+    file_size: int
+    status: str
+    progress: int
+    stage_message: str
+    leaf_chunks: int
+    parent_chunks: int
+    contextual_enabled: bool
+    error_message: Optional[str] = None
+    created_by: str
+    created_at: str
+    updated_at: str
+    completed_at: Optional[str] = None
+
+
+class IngestionJobListResponse(BaseModel):
+    jobs: List[IngestionJobInfo]
 
 
 class DocumentDeleteResponse(BaseModel):

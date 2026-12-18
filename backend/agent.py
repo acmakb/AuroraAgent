@@ -17,7 +17,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from cache import cache
-from chat_attachments import build_chat_user_payload
+from chat_attachments import build_chat_user_payload, compact_historical_attachment_message
 from database import SessionLocal
 from models import ChatMessage, ChatSession, User
 from tools import (
@@ -457,8 +457,12 @@ def summarize_old_messages(llm, messages: list) -> str:
     return str(summary or "").strip()
 
 
-def _prepare_model_history(user_id: str, session_id: str) -> tuple[list, Optional[dict[str, Any]]]:
-    """构建送入模型的历史消息，并在超长会话时无损滚动更新摘要元数据。"""
+def _prepare_model_history(
+    user_id: str,
+    session_id: str,
+    current_query: str = "",
+) -> tuple[list, Optional[dict[str, Any]]]:
+    """构建送入模型的历史消息，超长会话无损滚动摘要，并对历史附件执行动态上下文裁剪。"""
     unsummarized_records, metadata = storage.load_model_context(user_id, session_id)
     prior_summary = (metadata.get("summary") or "").strip()
     metadata_updates: Optional[dict[str, Any]] = None
@@ -471,7 +475,15 @@ def _prepare_model_history(user_id: str, session_id: str) -> tuple[list, Optiona
         summary_inputs = []
         if prior_summary:
             summary_inputs.append(SystemMessage(content=f"之前的对话摘要：\n{prior_summary}"))
-        summary_inputs.extend(storage._to_langchain_messages(to_summarize))
+        compacted_for_summary = [
+            (
+                {**rec, "content": compact_historical_attachment_message(rec.get("content", ""), "")}
+                if rec.get("type") == "human"
+                else rec
+            )
+            for rec in to_summarize
+        ]
+        summary_inputs.extend(storage._to_langchain_messages(compacted_for_summary))
 
         new_summary = summarize_old_messages(model, summary_inputs)
         last_summarized_id = int(to_summarize[-1]["id"])
@@ -483,10 +495,26 @@ def _prepare_model_history(user_id: str, session_id: str) -> tuple[list, Optiona
         prior_summary = new_summary
         unsummarized_records = remaining
 
+    # Dynamic Context Engineering: prune/retrieve historical attachments against current_query
+    compacted_records = [
+        (
+            {
+                **rec,
+                "content": compact_historical_attachment_message(
+                    rec.get("content", ""),
+                    current_query,
+                ),
+            }
+            if rec.get("type") == "human"
+            else rec
+        )
+        for rec in unsummarized_records
+    ]
+
     history_messages = []
     if prior_summary:
         history_messages.append(SystemMessage(content=f"之前的对话摘要：\n{prior_summary}"))
-    history_messages.extend(storage._to_langchain_messages(unsummarized_records))
+    history_messages.extend(storage._to_langchain_messages(compacted_records))
     return history_messages, metadata_updates
 
 
@@ -498,7 +526,7 @@ def chat_with_agent(
 ):
     """使用 Agent 处理用户消息并返回响应（请求级上下文隔离 + 增量落库）。"""
     human_ts = _utcnow_naive()
-    history_messages, metadata_updates = _prepare_model_history(user_id, session_id)
+    history_messages, metadata_updates = _prepare_model_history(user_id, session_id, current_query=user_text)
     model_user_text, stored_user_text = build_chat_user_payload(user_text, attachments)
 
     model_messages = list(history_messages)
@@ -556,7 +584,7 @@ async def chat_with_agent_stream(
     """
     human_ts = _utcnow_naive()
     history_messages, metadata_updates = await asyncio.to_thread(
-        _prepare_model_history, user_id, session_id
+        _prepare_model_history, user_id, session_id, user_text
     )
     model_user_text, stored_user_text = build_chat_user_payload(user_text, attachments)
 

@@ -1,21 +1,28 @@
-"""文本向量化服务 - 支持密集向量和稀疏向量（BM25），词表与 df 持久化 + 增量更新"""
+"""文本向量化服务 - 本地懒加载 BGE-M3 稠密向量 + 改进版应用层 BM25 稀疏向量兼容层"""
+
+from __future__ import annotations
+
+from collections import Counter
 import json
 import math
 import os
+from pathlib import Path
 import re
 import threading
-from collections import Counter
-from pathlib import Path
 
 from dotenv import load_dotenv
-from langchain_huggingface import HuggingFaceEmbeddings
 
 load_dotenv()
 
 _DEFAULT_STATE_PATH = Path(__file__).resolve().parent.parent / "data" / "bm25_state.json"
 
+# Match CJK characters OR alphanumeric/version tokens (preserving numbers like 2026, 404, bge-m3).
+_TOKEN_RE = re.compile(r"[\u4e00-\u9fff]|[a-z0-9]+(?:[-_.][a-z0-9]+)*", re.IGNORECASE)
 
-def _create_dense_embedder() -> HuggingFaceEmbeddings:
+
+def _create_dense_embedder():
+    from langchain_huggingface import HuggingFaceEmbeddings
+
     model_name = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
     device = os.getenv("EMBEDDING_DEVICE", "cpu")
     return HuggingFaceEmbeddings(
@@ -26,14 +33,15 @@ def _create_dense_embedder() -> HuggingFaceEmbeddings:
 
 
 class EmbeddingService:
-    """文本向量化服务 - 密集向量本地模型 + BM25 稀疏向量（持久化统计）"""
+    """文本向量化服务：线程安全懒加载本地 BGE-M3 + 向后兼容的应用层 BM25（Milvus 2.5 原生 BM25 为首选）。"""
 
-    def __init__(self, state_path: Path | str | None = None):
-        self._embedder = _create_dense_embedder()
+    def __init__(self, state_path: Path | str | None = None, *, eager_load: bool = False):
+        self._embedder = None
+        self._embedder_lock = threading.Lock()
         self._state_path = Path(state_path or os.getenv("BM25_STATE_PATH", _DEFAULT_STATE_PATH))
         self._lock = threading.Lock()
 
-        # BM25 参数
+        # BM25 参数（仅用于旧集合降级兼容）
         self.k1 = 1.5
         self.b = 0.75
 
@@ -45,6 +53,15 @@ class EmbeddingService:
         self._avg_doc_len = 1.0
 
         self._load_state()
+        if eager_load:
+            self._get_embedder()
+
+    def _get_embedder(self):
+        if self._embedder is None:
+            with self._embedder_lock:
+                if self._embedder is None:
+                    self._embedder = _create_dense_embedder()
+        return self._embedder
 
     def _recompute_avg_len(self) -> None:
         self._avg_doc_len = (
@@ -89,9 +106,7 @@ class EmbeddingService:
             self._persist_unlocked()
 
     def increment_add_documents(self, texts: list[str]) -> None:
-        """
-        将每个 text 视为 BM25 中的一篇文档（与当前 chunk 写入粒度一致），增量更新 N / df / 长度和。
-        """
+        """增量更新本地 BM25 语料统计（仅在未启用 Milvus 原生 BM25 时调用）。"""
         if not texts:
             return
         with self._lock:
@@ -109,10 +124,7 @@ class EmbeddingService:
             self._persist_unlocked()
 
     def increment_remove_documents(self, texts: list[str]) -> None:
-        """
-        从语料统计中移除与 increment_add_documents 对称的文档集合（如删除某文件的全部 chunk 文本）。
-        词表索引不回收，避免与 Milvus 中仍可能存在的旧稀疏向量维度冲突。
-        """
+        """从本地 BM25 语料统计中移除文档集合（仅在未启用 Milvus 原生 BM25 时调用）。"""
         if not texts:
             return
         with self._lock:
@@ -134,28 +146,24 @@ class EmbeddingService:
         if not texts:
             return []
         try:
-            return self._embedder.embed_documents(texts)
-        except Exception as e:
-            raise Exception(f"本地嵌入模型调用失败: {str(e)}") from e
+            return self._get_embedder().embed_documents(texts)
+        except Exception as exc:
+            raise Exception(f"本地嵌入模型调用失败: {exc}") from exc
 
     def tokenize(self, text: str) -> list[str]:
-        text = text.lower()
-        tokens = []
-        chinese_pattern = re.compile(r"[\u4e00-\u9fff]")
-        english_pattern = re.compile(r"[a-zA-Z]+")
-        i = 0
-        while i < len(text):
-            char = text[i]
-            if chinese_pattern.match(char):
-                tokens.append(char)
-                i += 1
-            elif english_pattern.match(char):
-                match = english_pattern.match(text[i:])
-                if match:
-                    tokens.append(match.group())
-                    i += len(match.group())
-            else:
-                i += 1
+        """切分中英文与数字/型号词元（保留 2026、404、bge-m3 等关键标识符）。"""
+        if not text:
+            return []
+        lowered = text.lower()
+        tokens: list[str] = []
+        for match in _TOKEN_RE.finditer(lowered):
+            tok = match.group(0)
+            tokens.append(tok)
+            # Also split hyphenated/dotted compound identifiers (e.g. bge-m3 -> bge, m3) for high recall.
+            if any(sep in tok for sep in ("-", "_", ".")):
+                for part in re.split(r"[-_.]+", tok):
+                    if part and part != tok:
+                        tokens.append(part)
         return tokens
 
     def _sparse_vector_for_text_unlocked(self, text: str) -> tuple[dict, bool]:
@@ -215,5 +223,5 @@ class EmbeddingService:
         return dense_embeddings, sparse_embeddings
 
 
-# 全进程唯一实例：写入与检索共用同一份 BM25 持久化状态
+# 全进程唯一实例（按需懒加载 BGE-M3，大幅降低导入与测试启动开销）
 embedding_service = EmbeddingService()

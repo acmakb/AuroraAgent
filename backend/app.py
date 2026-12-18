@@ -36,6 +36,7 @@ APP_CONTENT_SECURITY_POLICY = (
 async def _lifespan(_app: FastAPI):
     init_db()
     yield
+    api_module.ingestion_service.shutdown(wait=False)
 
 
 def create_app(

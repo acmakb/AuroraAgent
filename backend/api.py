@@ -5,7 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ from auth import (
 from chat_attachments import prepare_chat_attachments
 from document_loader import DocumentLoader
 from embedding import embedding_service
+from ingestion import DocumentIngestionService
 from milvus_client import MilvusManager
 from milvus_writer import MilvusWriter
 from models import User
@@ -35,6 +36,8 @@ from schemas import (
     DocumentInfo,
     DocumentListResponse,
     DocumentUploadResponse,
+    IngestionJobInfo,
+    IngestionJobListResponse,
     LoginRequest,
     MessageInfo,
     RegisterRequest,
@@ -57,11 +60,20 @@ loader = DocumentLoader()
 parent_chunk_store = ParentChunkStore()
 milvus_manager = MilvusManager()
 milvus_writer = MilvusWriter(embedding_service=embedding_service, milvus_manager=milvus_manager)
+ingestion_service = DocumentIngestionService(
+    loader=loader,
+    parent_chunk_store=parent_chunk_store,
+    milvus_manager=milvus_manager,
+    milvus_writer=milvus_writer,
+    embedding_service=embedding_service,
+)
 
 router = APIRouter()
 
 
 def _remove_bm25_stats_for_filename(filename: str) -> None:
+    if milvus_manager.supports_native_bm25():
+        return
     rows = milvus_manager.query_by_filename(
         filename=filename,
         output_fields=["text"],
@@ -287,7 +299,12 @@ async def list_documents(_: User = Depends(require_admin)):
 
 
 @router.post("/documents/upload", response_model=DocumentUploadResponse)
-async def upload_document(file: UploadFile = File(...), _: User = Depends(require_admin)):
+async def upload_document(
+    file: UploadFile = File(...),
+    sync: bool = Query(False, description="是否等待入库任务同步完成；默认异步排队立即返回"),
+    contextual: bool | None = Query(None, description="是否启用 Contextual Retrieval 上下文增强"),
+    current_admin: User = Depends(require_admin),
+):
     try:
         try:
             filename = sanitize_filename(
@@ -299,51 +316,81 @@ async def upload_document(file: UploadFile = File(...), _: User = Depends(requir
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         os.makedirs(UPLOAD_DIR, exist_ok=True)
-        await _write_upload_atomically(file, file_path, MAX_DOCUMENT_UPLOAD_BYTES)
+        file_size = await _write_upload_atomically(file, file_path, MAX_DOCUMENT_UPLOAD_BYTES)
 
-        milvus_manager.init_collection()
+        if sync:
+            job = await asyncio.to_thread(
+                ingestion_service.run_ingestion_sync,
+                file_path,
+                filename,
+                file_size=file_size,
+                created_by=current_admin.username,
+                contextual_enabled=contextual,
+            )
+            if job.get("status") != "completed":
+                raise HTTPException(
+                    status_code=500,
+                    detail=job.get("error_message") or "文档处理失败",
+                )
+            return DocumentUploadResponse(
+                filename=filename,
+                chunks_processed=int(job.get("leaf_chunks", 0)),
+                message=(
+                    f"成功上传并处理 {filename}，叶子分块 {job.get('leaf_chunks', 0)} 个，"
+                    f"父级分块 {job.get('parent_chunks', 0)} 个"
+                ),
+                job_id=job.get("job_id"),
+                status=job.get("status", "completed"),
+                file_hash=job.get("file_hash"),
+                contextual_enabled=job.get("contextual_enabled"),
+            )
 
-        try:
-            _remove_bm25_stats_for_filename(filename)
-        except Exception:
-            pass
-        try:
-            milvus_manager.delete_by_filename(filename)
-        except Exception:
-            pass
-        try:
-            parent_chunk_store.delete_by_filename(filename)
-        except Exception:
-            pass
-
-        try:
-            new_docs = loader.load_document(str(file_path), filename)
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"文档处理失败: {exc}") from exc
-
-        if not new_docs:
-            raise HTTPException(status_code=500, detail="文档处理失败，未提取到内容")
-
-        parent_docs = [doc for doc in new_docs if int(doc.get("chunk_level", 0) or 0) in (1, 2)]
-        leaf_docs = [doc for doc in new_docs if int(doc.get("chunk_level", 0) or 0) == 3]
-        if not leaf_docs:
-            raise HTTPException(status_code=500, detail="文档处理失败，未生成可检索叶子分块")
-
-        parent_chunk_store.upsert_documents(parent_docs)
-        milvus_writer.write_documents(leaf_docs)
-
+        job = await asyncio.to_thread(
+            ingestion_service.enqueue_ingestion,
+            file_path,
+            filename,
+            file_size=file_size,
+            created_by=current_admin.username,
+            contextual_enabled=contextual,
+        )
         return DocumentUploadResponse(
             filename=filename,
-            chunks_processed=len(leaf_docs),
-            message=(
-                f"成功上传并处理 {filename}，叶子分块 {len(leaf_docs)} 个，"
-                f"父级分块 {len(parent_docs)} 个（存入 PostgreSQL）"
-            ),
+            chunks_processed=0,
+            message=f"文档 {filename} 已提交后台异步入库队列（任务 {job['job_id'][:8]}）",
+            job_id=job["job_id"],
+            status=job["status"],
+            file_hash=job.get("file_hash"),
+            contextual_enabled=job.get("contextual_enabled"),
         )
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"文档上传失败: {exc}") from exc
+
+
+@router.get("/documents/jobs", response_model=IngestionJobListResponse)
+async def list_ingestion_jobs(
+    limit: int = Query(20, ge=1, le=100),
+    _: User = Depends(require_admin),
+):
+    try:
+        jobs = await asyncio.to_thread(ingestion_service.list_jobs, limit)
+        return IngestionJobListResponse(jobs=[IngestionJobInfo(**job) for job in jobs])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"获取入库任务列表失败: {exc}") from exc
+
+
+@router.get("/documents/jobs/{job_id}", response_model=IngestionJobInfo)
+async def get_ingestion_job(job_id: str, _: User = Depends(require_admin)):
+    try:
+        job = await asyncio.to_thread(ingestion_service.get_job, job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="入库任务不存在")
+        return IngestionJobInfo(**job)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"获取入库任务状态失败: {exc}") from exc
 
 
 @router.delete("/documents/{filename}", response_model=DocumentDeleteResponse)

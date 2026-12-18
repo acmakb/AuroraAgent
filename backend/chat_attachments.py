@@ -1,8 +1,10 @@
 import json
 import mimetypes
 import os
+import re
 import tempfile
 from pathlib import Path
+from typing import Optional
 
 from fastapi import HTTPException, UploadFile
 from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader, UnstructuredExcelLoader
@@ -13,6 +15,7 @@ MAX_CHAT_ATTACHMENTS = int(os.getenv("CHAT_ATTACHMENT_MAX_FILES", "6"))
 MAX_CHAT_ATTACHMENT_BYTES = int(os.getenv("CHAT_ATTACHMENT_MAX_BYTES", str(10 * 1024 * 1024)))
 MAX_ATTACHMENT_TEXT_CHARS = int(os.getenv("CHAT_ATTACHMENT_MAX_CHARS", "12000"))
 MAX_TOTAL_ATTACHMENT_TEXT_CHARS = int(os.getenv("CHAT_ATTACHMENT_TOTAL_MAX_CHARS", "50000"))
+MAX_HISTORICAL_ATTACHMENT_CHARS = int(os.getenv("CHAT_HISTORICAL_ATTACHMENT_MAX_CHARS", "2400"))
 _ATTACHMENT_READ_CHUNK_BYTES = 1024 * 1024
 
 TEXT_FILE_EXTENSIONS = {
@@ -256,3 +259,135 @@ def build_chat_user_payload(user_text: str, attachments: list[dict] | None = Non
         )
 
     return "\n".join(model_lines).strip(), "\n".join(history_lines).strip()
+
+
+_META_BLOCK_RE = re.compile(
+    r"\[ATTACHMENTS_META\]\n([\s\S]*?)\n\[ATTACHMENTS_META_END\]"
+)
+_ATTACHMENT_CONTENT_RE = re.compile(
+    r"\[ATTACHMENT_CONTENT_BEGIN:\s*(.+?)\]\n([\s\S]*?)\n\[ATTACHMENT_CONTENT_END:\s*\1\]"
+)
+_QUERY_TOKEN_RE = re.compile(r"[\u4e00-\u9fff]|[a-z0-9]+(?:[-_.][a-z0-9]+)*", re.IGNORECASE)
+
+
+def _tokenize_for_matching(text: str) -> set[str]:
+    lowered = (text or "").lower()
+    raw = _QUERY_TOKEN_RE.findall(lowered)
+    tokens: set[str] = set(raw)
+    # Add CJK bigrams for sharper phrase matching in Chinese queries
+    cjk_runs = re.findall(r"[\u4e00-\u9fff]{2,}", lowered)
+    for run in cjk_runs:
+        for i in range(len(run) - 1):
+            tokens.add(run[i : i + 2])
+    return tokens
+
+
+def _split_into_excerpts(content: str, chunk_chars: int = 700, overlap: int = 100) -> list[str]:
+    clean = (content or "").strip()
+    if not clean:
+        return []
+    if len(clean) <= chunk_chars:
+        return [clean]
+    excerpts: list[str] = []
+    step = max(1, chunk_chars - overlap)
+    start = 0
+    while start < len(clean):
+        part = clean[start : start + chunk_chars].strip()
+        if part:
+            excerpts.append(part)
+        if start + chunk_chars >= len(clean):
+            break
+        start += step
+    return excerpts
+
+
+def compact_historical_attachment_message(
+    stored_text: str,
+    current_query: str = "",
+    *,
+    max_total_chars: Optional[int] = None,
+    chunk_chars: int = 700,
+) -> str:
+    """Dynamic Context Engineering for multi-turn chat attachments.
+
+    Instead of re-sending up to 50,000 raw attachment chars from earlier turns on every subsequent
+    turn, extracts the user prompt + compact metadata and retrieves ONLY the excerpts relevant to
+    `current_query` within `max_total_chars` (leaving full DB history untouched for UI & future turns).
+    """
+    source = stored_text or ""
+    if "[ATTACHMENT_CONTENT_BEGIN:" not in source and ATTACHMENTS_META_BEGIN not in source:
+        return source
+
+    budget = MAX_HISTORICAL_ATTACHMENT_CHARS if max_total_chars is None else max(0, int(max_total_chars))
+
+    meta_by_name: dict[str, str] = {}
+    meta_match = _META_BLOCK_RE.search(source)
+    if meta_match:
+        try:
+            parsed = json.loads(meta_match.group(1))
+            for item in parsed.get("attachments") or []:
+                fname = str(item.get("filename") or "").strip()
+                if fname:
+                    meta_by_name[fname] = str(item.get("summary") or "").strip()
+        except Exception:
+            pass
+
+    attachments: list[tuple[str, str]] = [
+        (m.group(1).strip(), m.group(2).strip()) for m in _ATTACHMENT_CONTENT_RE.finditer(source)
+    ]
+
+    user_prompt = _META_BLOCK_RE.sub("", source)
+    user_prompt = _ATTACHMENT_CONTENT_RE.sub("", user_prompt)
+    user_prompt = re.sub(r"\n{3,}", "\n\n", user_prompt).strip()
+
+    if not attachments:
+        return user_prompt or source
+
+    query_tokens = _tokenize_for_matching(current_query)
+    scored_excerpts: list[tuple[float, str, str]] = []
+    for filename, content in attachments:
+        filename_tokens = _tokenize_for_matching(filename)
+        filename_bonus = 2.0 if (query_tokens and (query_tokens & filename_tokens)) else 0.0
+        for excerpt in _split_into_excerpts(content, chunk_chars=chunk_chars):
+            if not query_tokens:
+                score = 0.0
+            else:
+                excerpt_tokens = _tokenize_for_matching(excerpt)
+                overlap = len(query_tokens & excerpt_tokens)
+                # Prefer meaningful multi-token matches (especially CJK bigrams or identifiers)
+                coverage = overlap / max(1, len(query_tokens))
+                score = overlap + 3.0 * coverage + filename_bonus
+            if score >= 2.0:
+                scored_excerpts.append((score, filename, excerpt))
+
+    scored_excerpts.sort(key=lambda item: item[0], reverse=True)
+
+    lines: list[str] = [user_prompt or "(历史轮次上传了附件)"]
+    summary_parts = [
+        f"{fname} ({meta_by_name.get(fname) or f'{len(content)} chars'})"
+        for fname, content in attachments
+    ]
+    lines.append(
+        "[Historical Attachments Summary] " + "; ".join(summary_parts)
+    )
+
+    used_chars = 0
+    selected_count = 0
+    for _score, filename, excerpt in scored_excerpts:
+        remaining = budget - used_chars
+        if remaining < 120:
+            break
+        snippet = excerpt[:remaining].rstrip()
+        lines.append(f"[Relevant Excerpt from Historical Attachment: {filename}]\n{snippet}")
+        used_chars += len(snippet)
+        selected_count += 1
+        if selected_count >= 3:
+            break
+
+    if selected_count == 0:
+        lines.append(
+            "[Note: Full historical attachment bodies were omitted to save context window because they do not directly match the current turn.]"
+        )
+
+    return "\n\n".join(lines).strip()
+

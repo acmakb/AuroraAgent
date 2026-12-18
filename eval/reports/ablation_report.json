@@ -1,0 +1,3226 @@
+{
+  "generated_at": "2026-12-18T15:01:09.785612+00:00",
+  "dataset_path": "eval/dataset.json",
+  "dataset_size": 18,
+  "top_k": 5,
+  "native_bm25": true,
+  "ablations": [
+    {
+      "name": "1_dense_only",
+      "config": {
+        "retrieval_mode": "dense",
+        "enable_auto_merge": false,
+        "enable_rerank": false
+      },
+      "samples": 18,
+      "hit_at_1": 0.6667,
+      "hit_at_3": 0.8889,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.7917,
+      "keyword_recall_at_5": 0.912,
+      "auto_merge_trigger_rate": 0.0,
+      "rerank_applied_rate": 0.0,
+      "p50_latency_ms": 166.33,
+      "p95_latency_ms": 187.92,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 0.6667,
+          "hit_at_5": 1.0,
+          "mrr": 0.75,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 0.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.8333
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.5714,
+          "hit_at_5": 0.8571,
+          "mrr": 0.7143,
+          "keyword_recall": 0.8571
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 187.52,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            2,
+            2,
+            1
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 145.32,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            1,
+            3,
+            8,
+            1,
+            1
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 161.14,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            4,
+            1,
+            2
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 171.14,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            8,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 173.52,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            3,
+            5
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 183.82,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 186.56,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.8,
+          "first_hit_rank": 2,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 190.21,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.25,
+          "best_chunk_keyword_ratio": 0.25,
+          "first_hit_rank": null,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 177.56,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 164.06,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 145.26,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 155.87,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.25,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 4,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            3,
+            5,
+            5,
+            3
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 161.25,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.6666666666666666,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            7,
+            3,
+            6,
+            4,
+            3
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 170.41,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            6,
+            6,
+            8,
+            6,
+            6
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 168.6,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            1,
+            2
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 149.37,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            1,
+            1,
+            0,
+            3
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 158.82,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            5,
+            5,
+            3
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 147.79,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 2,
+          "retrieval_mode": "dense",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            8,
+            8,
+            8,
+            8,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2_bm25_native_only",
+      "config": {
+        "retrieval_mode": "bm25",
+        "enable_auto_merge": false,
+        "enable_rerank": false
+      },
+      "samples": 18,
+      "hit_at_1": 0.6667,
+      "hit_at_3": 0.9444,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.7963,
+      "keyword_recall_at_5": 0.912,
+      "auto_merge_trigger_rate": 0.0,
+      "rerank_applied_rate": 0.0,
+      "p50_latency_ms": 2.99,
+      "p95_latency_ms": 3.61,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 0.6667,
+          "hit_at_5": 1.0,
+          "mrr": 0.8333,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 0.5,
+          "hit_at_5": 1.0,
+          "mrr": 0.6667,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.8333
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.4286,
+          "hit_at_5": 0.8571,
+          "mrr": 0.6429,
+          "keyword_recall": 0.8571
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 3.58,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 3.29,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            1,
+            1,
+            3,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 3.4,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            2,
+            9,
+            9
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 3.29,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            3,
+            3,
+            8
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 3.21,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            3,
+            1
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 2.36,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            8,
+            8
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 2.29,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.8,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 3.76,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.25,
+          "best_chunk_keyword_ratio": 0.25,
+          "first_hit_rank": null,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            4,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 3.04,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            5,
+            5,
+            4
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 2.94,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            5,
+            4
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 2.45,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            4,
+            5,
+            4,
+            6
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 2.46,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 2,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            4,
+            0,
+            5
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 3.14,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.6666666666666666,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            7,
+            6,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 2.52,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            6,
+            3,
+            8,
+            6,
+            6
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 3.17,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            3,
+            2
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 2.87,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            1,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 2.62,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 2,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            3,
+            4,
+            4,
+            3
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 2.76,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.3333333333333333,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 3,
+          "retrieval_mode": "bm25_native",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            8,
+            8,
+            8,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3_hybrid_rrf",
+      "config": {
+        "retrieval_mode": "hybrid",
+        "enable_auto_merge": false,
+        "enable_rerank": false
+      },
+      "samples": 18,
+      "hit_at_1": 0.6667,
+      "hit_at_3": 0.9444,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.787,
+      "keyword_recall_at_5": 0.8981,
+      "auto_merge_trigger_rate": 0.0,
+      "rerank_applied_rate": 0.0,
+      "p50_latency_ms": 173.85,
+      "p95_latency_ms": 212.16,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 0.6667,
+          "hit_at_5": 1.0,
+          "mrr": 0.7778,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 0.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.4167,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.8333
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.5714,
+          "hit_at_5": 0.8571,
+          "mrr": 0.7143,
+          "keyword_recall": 0.8214
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 180.97,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 166.72,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            1,
+            3,
+            1,
+            0,
+            8
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 172.73,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            4,
+            9,
+            2
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 229.28,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            2,
+            3,
+            8,
+            8
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 180.11,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            3,
+            5
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 155.51,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            1,
+            8,
+            0
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 180.89,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.8,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 194.08,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.0,
+          "best_chunk_keyword_ratio": 0.0,
+          "first_hit_rank": null,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            5,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 177.61,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 158.7,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 142.02,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            4,
+            4,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 166.58,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.3333333333333333,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 3,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            5,
+            5,
+            0,
+            8
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 166.36,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.6666666666666666,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            7,
+            6,
+            3,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 196.64,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            6,
+            8,
+            6,
+            6,
+            6
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 209.14,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            3,
+            2
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 143.34,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            1,
+            1,
+            0,
+            3
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 174.97,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            4,
+            3,
+            5
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 142.16,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.3333333333333333,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 3,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": false,
+          "rerank_applied": false,
+          "top_pages": [
+            8,
+            8,
+            8,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4_hybrid_automerge",
+      "config": {
+        "retrieval_mode": "hybrid",
+        "enable_auto_merge": true,
+        "enable_rerank": false
+      },
+      "samples": 18,
+      "hit_at_1": 0.8333,
+      "hit_at_3": 0.9444,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.8889,
+      "keyword_recall_at_5": 0.8981,
+      "auto_merge_trigger_rate": 1.0,
+      "rerank_applied_rate": 0.0,
+      "p50_latency_ms": 170.96,
+      "p95_latency_ms": 201.37,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 0.6667,
+          "hit_at_5": 1.0,
+          "mrr": 0.8333,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 0.5,
+          "hit_at_5": 1.0,
+          "mrr": 0.75,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.8333
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.8571,
+          "hit_at_5": 0.8571,
+          "mrr": 0.8571,
+          "keyword_recall": 0.8214
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 210.73,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            1,
+            2,
+            2,
+            8
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 162.1,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            1,
+            3,
+            0,
+            8,
+            1
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 167.49,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            4,
+            9,
+            3,
+            8
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 199.71,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            2,
+            3,
+            8,
+            5,
+            4
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 174.88,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            3,
+            5,
+            1
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 160.38,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            1,
+            8,
+            0
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 186.29,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            2,
+            3
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 194.08,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.0,
+          "best_chunk_keyword_ratio": 0.0,
+          "first_hit_rank": null,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            5,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 189.87,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            5,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 199.61,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 172.22,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            5,
+            4,
+            4,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 165.58,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            4,
+            5,
+            0,
+            8,
+            2
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 167.42,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.6666666666666666,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            7,
+            6,
+            3,
+            4,
+            3
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 183.28,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            6,
+            8,
+            7,
+            0,
+            3
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 169.7,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            2,
+            1,
+            2,
+            8
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 151.04,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            1,
+            1,
+            0,
+            3
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 161.38,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            3,
+            3,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 135.67,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": false,
+          "top_pages": [
+            8,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5_hybrid_automerge_rerank",
+      "config": {
+        "retrieval_mode": "hybrid",
+        "enable_auto_merge": true,
+        "enable_rerank": true
+      },
+      "samples": 18,
+      "hit_at_1": 0.8889,
+      "hit_at_3": 0.9444,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.9167,
+      "keyword_recall_at_5": 0.9306,
+      "auto_merge_trigger_rate": 1.0,
+      "rerank_applied_rate": 1.0,
+      "p50_latency_ms": 1935.35,
+      "p95_latency_ms": 2188.06,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.7143,
+          "hit_at_5": 0.8571,
+          "mrr": 0.7857,
+          "keyword_recall": 0.8571
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 1471.79,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            0,
+            1,
+            2,
+            8
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 2144.39,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            1,
+            0,
+            3,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 1601.48,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            5,
+            9,
+            4,
+            0
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 2107.68,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            8,
+            3,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 1842.94,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            3,
+            3,
+            5,
+            1
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 1504.77,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            3,
+            1,
+            8,
+            0
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 2181.59,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 2092.8,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.25,
+          "best_chunk_keyword_ratio": 0.25,
+          "first_hit_rank": null,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            4,
+            4,
+            5,
+            4
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 2193.38,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            5,
+            5,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 2160.98,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            4,
+            4,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 1942.18,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            4,
+            4,
+            4,
+            1
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 1818.12,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            4,
+            1,
+            3,
+            8
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 2187.12,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            7,
+            4,
+            1,
+            6,
+            8
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 2012.87,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            6,
+            8,
+            0,
+            7,
+            0
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 1481.07,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            2,
+            1,
+            0,
+            8
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 1928.52,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            1,
+            3,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 1819.36,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            3,
+            3,
+            5,
+            5
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 1394.19,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            8,
+            0,
+            1,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "contextual_ab": [
+    {
+      "name": "ab_no_contextual_hybrid_rerank",
+      "config": {
+        "retrieval_mode": "hybrid",
+        "enable_auto_merge": true,
+        "enable_rerank": true
+      },
+      "samples": 18,
+      "hit_at_1": 0.8889,
+      "hit_at_3": 0.9444,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.9167,
+      "keyword_recall_at_5": 0.9583,
+      "auto_merge_trigger_rate": 1.0,
+      "rerank_applied_rate": 1.0,
+      "p50_latency_ms": 1776.05,
+      "p95_latency_ms": 2128.67,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 0.75,
+          "hit_at_5": 1.0,
+          "mrr": 0.875,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.8571,
+          "hit_at_5": 0.8571,
+          "mrr": 0.8571,
+          "keyword_recall": 0.9286
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 1924.6,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            1,
+            2,
+            0,
+            2,
+            2
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 1756.86,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            1,
+            3,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 2127.59,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            0,
+            4,
+            5,
+            8
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 2010.86,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            8,
+            5,
+            3,
+            0
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 2134.78,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            3,
+            5,
+            5,
+            1
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 1791.33,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            3,
+            0,
+            1,
+            8
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 1740.61,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            8,
+            4,
+            3,
+            5
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 1805.17,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.5,
+          "best_chunk_keyword_ratio": 0.25,
+          "first_hit_rank": null,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            5,
+            4,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 1813.38,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            5,
+            4,
+            5,
+            4
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 1721.0,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            4,
+            5,
+            4,
+            0
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 1604.83,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            4,
+            4,
+            4,
+            6
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 1672.46,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            0,
+            1,
+            4,
+            0
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 1747.97,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            7,
+            4,
+            8,
+            1,
+            1
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 2110.93,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            6,
+            8,
+            0,
+            0,
+            7
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 1537.52,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            1,
+            2,
+            8,
+            2
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 1658.27,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            0,
+            3,
+            1,
+            1,
+            2
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 1915.78,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            3,
+            3,
+            1,
+            5
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 1760.77,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            8,
+            0,
+            0,
+            1,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ab_contextual_heuristic_hybrid_rerank",
+      "config": {
+        "retrieval_mode": "hybrid",
+        "enable_auto_merge": true,
+        "enable_rerank": true
+      },
+      "samples": 18,
+      "hit_at_1": 0.8333,
+      "hit_at_3": 0.9444,
+      "hit_at_5": 0.9444,
+      "mrr_at_5": 0.8889,
+      "keyword_recall_at_5": 0.9444,
+      "auto_merge_trigger_rate": 1.0,
+      "rerank_applied_rate": 1.0,
+      "p50_latency_ms": 982.6,
+      "p95_latency_ms": 1191.96,
+      "by_category": {
+        "ablation_analysis": {
+          "count": 3,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "conceptual_arch": {
+          "count": 4,
+          "hit_at_1": 0.75,
+          "hit_at_5": 1.0,
+          "mrr": 0.875,
+          "keyword_recall": 1.0
+        },
+        "dataset_and_limits": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 0.875
+        },
+        "interpretability_cross_page": {
+          "count": 2,
+          "hit_at_1": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "keyword_recall": 1.0
+        },
+        "numeric_exact": {
+          "count": 7,
+          "hit_at_1": 0.7143,
+          "hit_at_5": 0.8571,
+          "mrr": 0.7857,
+          "keyword_recall": 0.8929
+        }
+      },
+      "cases": [
+        {
+          "id": "q01",
+          "category": "numeric_exact",
+          "latency_ms": 978.76,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            1,
+            0,
+            2,
+            2
+          ]
+        },
+        {
+          "id": "q02",
+          "category": "conceptual_arch",
+          "latency_ms": 952.24,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            1,
+            3,
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "id": "q03",
+          "category": "conceptual_arch",
+          "latency_ms": 754.52,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            3,
+            4,
+            5,
+            0
+          ]
+        },
+        {
+          "id": "q04",
+          "category": "numeric_exact",
+          "latency_ms": 1066.96,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            2,
+            8,
+            3,
+            3,
+            0
+          ]
+        },
+        {
+          "id": "q05",
+          "category": "numeric_exact",
+          "latency_ms": 895.0,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            3,
+            3,
+            5,
+            1
+          ]
+        },
+        {
+          "id": "q06",
+          "category": "dataset_and_limits",
+          "latency_ms": 1039.8,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            3,
+            1,
+            8,
+            0
+          ]
+        },
+        {
+          "id": "q07",
+          "category": "numeric_exact",
+          "latency_ms": 819.77,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            4,
+            1,
+            3,
+            8
+          ]
+        },
+        {
+          "id": "q08",
+          "category": "numeric_exact",
+          "latency_ms": 1188.56,
+          "hit_at_1": 0.0,
+          "hit_at_3": 0.0,
+          "hit_at_5": 0.0,
+          "mrr": 0.0,
+          "context_keyword_recall": 0.25,
+          "best_chunk_keyword_ratio": 0.25,
+          "first_hit_rank": null,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            4,
+            5,
+            5,
+            0
+          ]
+        },
+        {
+          "id": "q09",
+          "category": "numeric_exact",
+          "latency_ms": 1211.26,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            5,
+            5,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "q10",
+          "category": "ablation_analysis",
+          "latency_ms": 1046.68,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            4,
+            5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "q11",
+          "category": "ablation_analysis",
+          "latency_ms": 1011.21,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            4,
+            6,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "q12",
+          "category": "ablation_analysis",
+          "latency_ms": 986.44,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            5,
+            0,
+            3,
+            0,
+            4
+          ]
+        },
+        {
+          "id": "q13",
+          "category": "interpretability_cross_page",
+          "latency_ms": 1017.79,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 0.6666666666666666,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            7,
+            8,
+            4,
+            6,
+            1
+          ]
+        },
+        {
+          "id": "q14",
+          "category": "interpretability_cross_page",
+          "latency_ms": 960.67,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            8,
+            6,
+            0,
+            7,
+            3
+          ]
+        },
+        {
+          "id": "q15",
+          "category": "conceptual_arch",
+          "latency_ms": 593.62,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            3,
+            1,
+            8,
+            2,
+            1
+          ]
+        },
+        {
+          "id": "q16",
+          "category": "conceptual_arch",
+          "latency_ms": 820.05,
+          "hit_at_1": 0.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 0.5,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 2,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            0,
+            3,
+            2,
+            1,
+            3
+          ]
+        },
+        {
+          "id": "q17",
+          "category": "numeric_exact",
+          "latency_ms": 1114.68,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 1.0,
+          "best_chunk_keyword_ratio": 1.0,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            4,
+            3,
+            3,
+            1,
+            6
+          ]
+        },
+        {
+          "id": "q18",
+          "category": "dataset_and_limits",
+          "latency_ms": 860.56,
+          "hit_at_1": 1.0,
+          "hit_at_3": 1.0,
+          "hit_at_5": 1.0,
+          "mrr": 1.0,
+          "context_keyword_recall": 0.75,
+          "best_chunk_keyword_ratio": 0.75,
+          "first_hit_rank": 1,
+          "retrieval_mode": "hybrid_native_bm25",
+          "auto_merge_applied": true,
+          "rerank_applied": true,
+          "top_pages": [
+            8,
+            0,
+            2,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "llm_judge": {
+    "samples": 6,
+    "valid": 6,
+    "avg_faithfulness": 1.0,
+    "avg_answer_relevancy": 1.0,
+    "rows": [
+      {
+        "id": "q01",
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "reason": "回答准确引用了检索上下文中的 patch 大小设置，完整且直接地回答了电、冷、热负荷分别使用的 patch 大小，与参考标准答案一致。"
+      },
+      {
+        "id": "q02",
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "reason": "回答完整且准确地复述了检索上下文中关于三个顺序阶段及复杂度降低的陈述，与参考标准答案完全一致。"
+      },
+      {
+        "id": "q03",
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "reason": "回答直接引用检索片段[1]中C节的原文，准确说明不归一化外生变量是为了保持其物理意义，与参考标准答案完全一致。"
+      },
+      {
+        "id": "q04",
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "reason": "回答完全依据检索上下文[1]准确给出了 L、V、E、H 的取值，与参考标准答案一致。"
+      },
+      {
+        "id": "q05",
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "reason": "回答准确给出 w3≈3.0，并说明热负荷因量级较小且相对重要性较高而获得更高权重，完全符合参考标准答案且受检索上下文支持。"
+      },
+      {
+        "id": "q06",
+        "faithfulness": 1.0,
+        "answer_relevancy": 1.0,
+        "reason": "回答完全基于检索上下文，准确给出了数据集时间跨度及训练/验证/测试集划分比例，与参考标准答案一致。"
+      }
+    ]
+  }
+}

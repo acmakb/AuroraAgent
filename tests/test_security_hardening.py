@@ -71,6 +71,15 @@ class TestMilvusParameterizedFilters:
         calls = []
 
         class _FakeClient:
+            def has_collection(self, name):
+                return True
+
+            def describe_collection(self, name):
+                return {
+                    "fields": [{"name": "indexed_text"}],
+                    "functions": [{"type": "BM25"}],
+                }
+
             def query(self, **kwargs):
                 calls.append(("query", kwargs))
                 return []

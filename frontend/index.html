@@ -101,7 +101,30 @@
                             </button>
                         </div>
                         <div v-if="uploadProgress" class="upload-progress">
-                            {{ uploadProgress }}
+                            <div>{{ uploadProgress }}</div>
+                            <div v-if="activeIngestionJob && activeIngestionJob.status !== 'completed' && activeIngestionJob.status !== 'failed'" class="ingestion-progress-track">
+                                <div class="ingestion-progress-bar" :style="{ width: `${activeIngestionJob.progress || 0}%` }"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="ingestionJobs.length" class="documents-section ingestion-jobs-section">
+                    <h3><i class="fas fa-tasks"></i> 最近入库任务</h3>
+                    <div class="documents-list">
+                        <div v-for="job in ingestionJobs.slice(0, 6)" :key="job.job_id" class="document-item ingestion-job-item">
+                            <div class="document-info">
+                                <div class="document-details">
+                                    <div class="document-name">
+                                        {{ job.filename }}
+                                        <span :class="['job-status-badge', `status-${job.status}`]">{{ job.status }} ({{ job.progress }}%)</span>
+                                    </div>
+                                    <div class="document-meta">
+                                        <span>{{ job.stage_message }}</span>
+                                        <span v-if="job.leaf_chunks">叶子 {{ job.leaf_chunks }} / 父块 {{ job.parent_chunks }}</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -298,6 +321,15 @@
                                 </div>
                                 <div v-if="msg.ragTrace.retrieval_mode" class="trace-line">
                                     检索模式：{{ msg.ragTrace.retrieval_mode }}
+                                    <span v-if="msg.ragTrace.native_bm25">（Milvus 2.5 原生中文 BM25）</span>
+                                    <span v-if="msg.ragTrace.retrieval_latency_ms"> · {{ msg.ragTrace.retrieval_latency_ms }} ms</span>
+                                </div>
+                                <div v-if="msg.ragTrace.contextual_chunks_count" class="trace-line">
+                                    Contextual Retrieval 命中片段：{{ msg.ragTrace.contextual_chunks_count }}
+                                </div>
+                                <div v-if="msg.ragTrace.rerank_provider" class="trace-line">
+                                    Rerank 引擎：{{ msg.ragTrace.rerank_provider }}
+                                    <span v-if="msg.ragTrace.rerank_latency_ms">（{{ msg.ragTrace.rerank_latency_ms }} ms）</span>
                                 </div>
                                 <div v-if="msg.ragTrace.candidate_k" class="trace-line">
                                     候选召回数：{{ msg.ragTrace.candidate_k }}

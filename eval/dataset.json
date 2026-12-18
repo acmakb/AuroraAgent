@@ -1,0 +1,164 @@
+[
+  {
+    "id": "q01",
+    "category": "numeric_exact",
+    "question": "ST-Decoupled IES-Former 在混合多尺度 Patch 嵌入中，电负荷、冷负荷和热负荷分别使用了哪些 patch 大小？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [1, 2, 4],
+    "required_keywords": ["8", "16", "24", "热负荷"],
+    "reference_answer": "电负荷和冷负荷采用多尺度 patch [8, 16, 24 小时] 捕捉复杂周期模式，而热负荷与温度采用单一尺度 [16 小时] 以避免过拟合。"
+  },
+  {
+    "id": "q02",
+    "category": "conceptual_arch",
+    "question": "论文中分解时空注意力分为哪三个顺序阶段？它将计算复杂度从什么降低到了什么？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [1, 3],
+    "required_keywords": ["时间注意力", "物理信息门控", "变量注意力"],
+    "reference_answer": "分为时间注意力、物理信息门控和变量注意力三个顺序阶段，将计算复杂度从 O((V×N)^2) 降低到 O(V×N^2 + V^2×N)。"
+  },
+  {
+    "id": "q03",
+    "category": "conceptual_arch",
+    "question": "在可逆实例归一化（RevIN）模块中，为什么论文不对温度这类外生变量进行归一化？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [2],
+    "required_keywords": ["RevIN", "外生变量", "温度", "物理意义"],
+    "reference_answer": "作者对内生负荷序列应用 RevIN 归一化处理分布偏移，但故意不对外生变量（温度）进行归一化，以保持温度的原始物理意义。"
+  },
+  {
+    "id": "q04",
+    "category": "numeric_exact",
+    "question": "实验问题定义中历史窗口 L、内生变量数 V、外生变量数 E 和预测范围 H 分别设为什么值？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [2],
+    "required_keywords": ["168", "24", "48"],
+    "reference_answer": "历史观测窗口 L=168（7天），内生变量 V=3（电、冷、热），外生变量 E=1（温度），预测范围 H ∈ {24, 48, 168} 小时。"
+  },
+  {
+    "id": "q05",
+    "category": "numeric_exact",
+    "question": "自适应加权多任务损失函数中，热负荷任务的权重 w3 大约是多少？为什么它获得更高权重？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [3],
+    "required_keywords": ["3.0", "热负荷", "MSE"],
+    "reference_answer": "损失函数按训练损失量级的倒数自适应计算任务权重，热负荷因数值量级较小且相对重要性较高而获得更高权重（w3 ≈ 3.0）。"
+  },
+  {
+    "id": "q06",
+    "category": "dataset_and_limits",
+    "question": "论文使用的真实校园 IES 数据集时间跨度是多少？训练集、验证集和测试集按什么比例划分？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [1, 3],
+    "required_keywords": ["2019", "2022", "70%", "10%", "20%"],
+    "reference_answer": "数据集来自某大学校园 2019 至 2022 年的真实 IES 小时级观测数据，按时间顺序划分为训练集 70%、验证集 10% 和测试集 20%。"
+  },
+  {
+    "id": "q07",
+    "category": "numeric_exact",
+    "question": "模型的训练超参数和硬件配置是什么？包括 dmodel、nheads、elayers、优化器、学习率、早停 patience 和 GPU 型号。",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [4],
+    "required_keywords": ["256", "AdamW", "0.0003", "15", "3090"],
+    "reference_answer": "dmodel=256、nheads=8、elayers=3、dff=1024、dropout=0.1；使用 AdamW 优化器（学习率 0.0003、权重衰减 0.01），训练 100 epoch 且早停 patience=15，在 NVIDIA RTX 3090 GPU 上运行。"
+  },
+  {
+    "id": "q08",
+    "category": "numeric_exact",
+    "question": "在 24 小时预测任务中，Ours (V7) 模型的电负荷、冷负荷和热负荷 MAE 分别是多少？参数量和推理延迟是多少？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [4, 5],
+    "required_keywords": ["857.76", "1753.17", "81.42", "8.42"],
+    "reference_answer": "24h 预测中电负荷 MAE 为 857.76、冷负荷 MAE 为 1753.17、热负荷 MAE 为 81.42；参数量 4.9M、FLOPs 551.8M、推理延迟 8.42ms。"
+  },
+  {
+    "id": "q09",
+    "category": "numeric_exact",
+    "question": "表 II 中 168 小时长期预测里，Ours (V7) 的电负荷和冷负荷 MAE 与 RMSE 分别是多少？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [5],
+    "required_keywords": ["1620.30", "2262.57", "3253.84"],
+    "reference_answer": "168h 预测中 Ours (V7) 电负荷 MAE=1620.30、RMSE=2262.57，冷负荷 MAE=3253.84、RMSE=4277.54，热负荷 MAE=132.30。"
+  },
+  {
+    "id": "q10",
+    "category": "ablation_analysis",
+    "question": "消融实验中，移除多尺度架构对整体 MAE 和冷负荷 MAE 造成了多大影响？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [4, 5],
+    "required_keywords": ["164.8", "18.4%", "2117.4", "20.8%"],
+    "reference_answer": "移除多尺度架构使整体 MAE 增加 164.8（+18.4%），是影响最大的组件；其中冷负荷 MAE 从 1753.2 升至 2117.4（+20.8%）。"
+  },
+  {
+    "id": "q11",
+    "category": "ablation_analysis",
+    "question": "消融研究中哪一项改动导致单项指标变化最大？具体数值变化是多少？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [5],
+    "required_keywords": ["供热残差连接", "81.4", "141.9", "74.3%"],
+    "reference_answer": "移除供热残差连接是所有消融中单项指标变化最大的改动，使热负荷 MAE 从 81.4 剧增到 141.9（+74.3%）。"
+  },
+  {
+    "id": "q12",
+    "category": "ablation_analysis",
+    "question": "如果不使用物理信息门控，而是把外生变量无差别地融合到所有任务中，性能会发生什么变化？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [5],
+    "required_keywords": ["84.0", "2010.4", "981.4"],
+    "reference_answer": "无差别融合外生变量反而导致整体性能下降，平均 MAE 从 897.4 增至 981.4（增加 84.0），冷负荷 MAE 恶化到 2010.4。"
+  },
+  {
+    "id": "q13",
+    "category": "interpretability_cross_page",
+    "question": "物理信息门控学习到的权重显示电负荷、冷负荷和热负荷对温度信息的依赖程度分别是多少？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [7, 8],
+    "required_keywords": ["0.25-0.35", "0.35-0.45", "0.55-0.75"],
+    "reference_answer": "电负荷为 0.25-0.35（中等依赖），冷负荷为 0.35-0.45（中高依赖），热负荷为 0.55-0.75（强依赖）。"
+  },
+  {
+    "id": "q14",
+    "category": "interpretability_cross_page",
+    "question": "耦合矩阵分析揭示了电-冷耦合强度以及热负荷耦合强度大约各是多少？背后的物理原因是什么？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [6, 8],
+    "required_keywords": ["0.48", "0.33-0.34", "空调"],
+    "reference_answer": "电-冷耦合最强（约 0.48），反映了空调系统的电力消耗特性；热负荷耦合度相对独立（0.33-0.34），主要由室外温度驱动。"
+  },
+  {
+    "id": "q15",
+    "category": "conceptual_arch",
+    "question": "ST-Decoupled 编码器中的物理信息门控是如何用公式计算门控值 Gv 和交叉注意力 Cv 的？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [3],
+    "required_keywords": ["GateNet", "CrossAttn", "sigmoid"],
+    "reference_answer": "通过 Gv = σ(GateNet(Htemp_v)) 计算门控权重，经 Cv = CrossAttn(Q=Htemp_v, K=Pexo, V=Pexo) 提取外生特征，再以 Hgate_v = Htemp_v + Gv ⊙ Cv 融合。"
+  },
+  {
+    "id": "q16",
+    "category": "conceptual_arch",
+    "question": "为什么论文要为每种能源负荷配备独立解码器？独立解码器的结构是什么？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [1, 3],
+    "required_keywords": ["负迁移", "两层", "MLP"],
+    "reference_answer": "为防止多任务学习中不同负荷目标冲突造成的负迁移，每种负荷使用独立解码器，经 GlobalAvgPool 后由两层 MLP 投影到预测范围 H。"
+  },
+  {
+    "id": "q17",
+    "category": "numeric_exact",
+    "question": "论文与 2024 年和 2025 年哪些最新基线模型进行了对比？在表 I 中它们的特殊配置是什么？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [3, 4],
+    "required_keywords": ["iTransformer", "TimeXer", "WPMixer", "Wavelet"],
+    "reference_answer": "包括 iTransformer（Inverted）、TimeXer（Exo-Patch）和 WPMixer（Wavelet），此外还对比了 Transformer、Reformer、Informer、Autoformer、FEDformer、DLinear、TimesNet、PatchTST。"
+  },
+  {
+    "id": "q18",
+    "category": "dataset_and_limits",
+    "question": "论文在讨论局限性与未来工作时，提出了哪四个未来研究方向？",
+    "expected_filename": "ies_paper_cn.pdf",
+    "expected_pages": [8],
+    "required_keywords": ["不确定性量化", "多站点", "在线适应", "控制策略"],
+    "reference_answer": "四个方向为：(1) 融入不确定性量化进行概率预测；(2) 扩展到多站点空间依赖场景；(3) 针对非平稳环境的在线适应；(4) 与基于优化的控制策略集成。"
+  }
+]

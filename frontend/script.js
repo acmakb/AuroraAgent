@@ -17,6 +17,9 @@ createApp({
             chatAttachmentAccept: '.txt,.text,.md,.markdown,.json,.csv,.py,.js,.ts,.tsx,.sql,.html,.xml,.yaml,.yml,.toml,.log,.pdf,.doc,.docx,.xls,.xlsx',
             documents: [],
             documentsLoading: false,
+            ingestionJobs: [],
+            activeIngestionJob: null,
+            jobPollTimer: null,
             selectedFile: null,
             isUploading: false,
             uploadProgress: '',
@@ -198,11 +201,14 @@ createApp({
         },
 
         handleLogout() {
+            this.stopIngestionJobPolling();
             this.token = '';
             this.currentUser = null;
             this.messages = [];
             this.sessions = [];
             this.documents = [];
+            this.ingestionJobs = [];
+            this.activeIngestionJob = null;
             this.pendingChatFiles = [];
             this.activeNav = 'newChat';
             this.showHistorySidebar = false;
@@ -565,6 +571,62 @@ createApp({
             this.activeNav = 'settings';
             this.showHistorySidebar = false;
             this.loadDocuments();
+            this.loadIngestionJobs();
+        },
+
+        stopIngestionJobPolling() {
+            if (this.jobPollTimer) {
+                clearTimeout(this.jobPollTimer);
+                this.jobPollTimer = null;
+            }
+        },
+
+        async loadIngestionJobs() {
+            try {
+                const response = await this.authFetch('/documents/jobs?limit=10');
+                if (!response.ok) return;
+                const data = await response.json();
+                this.ingestionJobs = Array.isArray(data.jobs) ? data.jobs : [];
+            } catch (_) {
+                // Non-fatal background refresh
+            }
+        },
+
+        async pollIngestionJob(jobId) {
+            this.stopIngestionJobPolling();
+            try {
+                const response = await this.authFetch(`/documents/jobs/${encodeURIComponent(jobId)}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const job = await response.json();
+                this.activeIngestionJob = job;
+                this.uploadProgress = `[${job.progress}%] ${job.stage_message}`;
+
+                if (job.status === 'completed') {
+                    this.isUploading = false;
+                    await Promise.all([this.loadDocuments(), this.loadIngestionJobs()]);
+                    setTimeout(() => {
+                        if (this.activeIngestionJob?.job_id === jobId) {
+                            this.uploadProgress = '';
+                            this.activeIngestionJob = null;
+                        }
+                    }, 4000);
+                    return;
+                }
+
+                if (job.status === 'failed') {
+                    this.isUploading = false;
+                    this.uploadProgress = `入库失败：${job.error_message || job.stage_message}`;
+                    await this.loadIngestionJobs();
+                    return;
+                }
+
+                this.jobPollTimer = setTimeout(() => this.pollIngestionJob(jobId), 1000);
+            } catch (error) {
+                this.isUploading = false;
+                this.uploadProgress = `轮询任务状态失败：${error.message}`;
+            }
         },
 
         async loadDocuments() {
@@ -616,21 +678,28 @@ createApp({
                 }
 
                 const data = await response.json();
-                this.uploadProgress = data.message;
                 this.selectedFile = null;
 
                 if (this.$refs.fileInput) {
                     this.$refs.fileInput.value = '';
                 }
 
-                await this.loadDocuments();
+                if (data.job_id && data.status !== 'completed') {
+                    this.uploadProgress = data.message || '文档已加入后台入库队列...';
+                    await this.loadIngestionJobs();
+                    await this.pollIngestionJob(data.job_id);
+                    return;
+                }
+
+                this.uploadProgress = data.message;
+                await Promise.all([this.loadDocuments(), this.loadIngestionJobs()]);
+                this.isUploading = false;
 
                 setTimeout(() => {
                     this.uploadProgress = '';
                 }, 3000);
             } catch (error) {
                 this.uploadProgress = `上传失败：${error.message}`;
-            } finally {
                 this.isUploading = false;
             }
         },
