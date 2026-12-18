@@ -1,6 +1,8 @@
+import asyncio
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -41,10 +43,15 @@ from schemas import (
     SessionListResponse,
     SessionMessagesResponse,
 )
+from security import resolve_confined_path, sanitize_filename
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
 UPLOAD_DIR = DATA_DIR / "documents"
+
+ALLOWED_DOCUMENT_EXTENSIONS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
+MAX_DOCUMENT_UPLOAD_BYTES = int(os.getenv("DOCUMENT_UPLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
+_UPLOAD_READ_CHUNK_BYTES = 1024 * 1024
 
 loader = DocumentLoader()
 parent_chunk_store = ParentChunkStore()
@@ -55,12 +62,52 @@ router = APIRouter()
 
 
 def _remove_bm25_stats_for_filename(filename: str) -> None:
-    rows = milvus_manager.query_all(
-        filter_expr=f'filename == "{filename}"',
+    rows = milvus_manager.query_by_filename(
+        filename=filename,
         output_fields=["text"],
     )
     texts = [row.get("text") or "" for row in rows]
     embedding_service.increment_remove_documents(texts)
+
+
+async def _write_upload_atomically(file: UploadFile, target_path: Path, max_bytes: int) -> int:
+    """Stream-read an uploaded file with strict size cap and atomic replacement."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    total_bytes = 0
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=str(target_path.parent),
+            prefix=".upload-",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            while True:
+                chunk = await file.read(_UPLOAD_READ_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"文档大小超过限制（最大 {max_bytes // (1024 * 1024)} MB）",
+                    )
+                tmp_file.write(chunk)
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="上传文档内容不能为空")
+
+        os.replace(tmp_path, target_path)
+        tmp_path = None
+        return total_bytes
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 
 @router.post("/auth/register", response_model=AuthResponse)
@@ -142,7 +189,7 @@ async def delete_session(session_id: str, current_user: User = Depends(get_curre
 async def chat_endpoint(request: ChatRequest, current_user: User = Depends(get_current_user)):
     try:
         session_id = request.session_id or "default_session"
-        resp = chat_with_agent(request.message, current_user.username, session_id)
+        resp = await asyncio.to_thread(chat_with_agent, request.message, current_user.username, session_id)
         if isinstance(resp, dict):
             return ChatResponse(**resp)
         return ChatResponse(response=resp)
@@ -242,38 +289,32 @@ async def list_documents(_: User = Depends(require_admin)):
 @router.post("/documents/upload", response_model=DocumentUploadResponse)
 async def upload_document(file: UploadFile = File(...), _: User = Depends(require_admin)):
     try:
-        filename = file.filename or ""
-        file_lower = filename.lower()
-        if not filename:
-            raise HTTPException(status_code=400, detail="文件名不能为空")
-        if not (
-            file_lower.endswith(".pdf")
-            or file_lower.endswith((".docx", ".doc"))
-            or file_lower.endswith((".xlsx", ".xls"))
-        ):
-            raise HTTPException(status_code=400, detail="仅支持 PDF、Word 和 Excel 文档")
+        try:
+            filename = sanitize_filename(
+                file.filename or "",
+                allowed_extensions=ALLOWED_DOCUMENT_EXTENSIONS,
+            )
+            file_path = resolve_confined_path(UPLOAD_DIR, filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         os.makedirs(UPLOAD_DIR, exist_ok=True)
+        await _write_upload_atomically(file, file_path, MAX_DOCUMENT_UPLOAD_BYTES)
+
         milvus_manager.init_collection()
 
-        delete_expr = f'filename == "{filename}"'
         try:
             _remove_bm25_stats_for_filename(filename)
         except Exception:
             pass
         try:
-            milvus_manager.delete(delete_expr)
+            milvus_manager.delete_by_filename(filename)
         except Exception:
             pass
         try:
             parent_chunk_store.delete_by_filename(filename)
         except Exception:
             pass
-
-        file_path = UPLOAD_DIR / filename
-        with open(file_path, "wb") as output_file:
-            content = await file.read()
-            output_file.write(content)
 
         try:
             new_docs = loader.load_document(str(file_path), filename)
@@ -308,17 +349,23 @@ async def upload_document(file: UploadFile = File(...), _: User = Depends(requir
 @router.delete("/documents/{filename}", response_model=DocumentDeleteResponse)
 async def delete_document(filename: str, _: User = Depends(require_admin)):
     try:
+        try:
+            safe_filename = sanitize_filename(filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
         milvus_manager.init_collection()
 
-        delete_expr = f'filename == "{filename}"'
-        _remove_bm25_stats_for_filename(filename)
-        result = milvus_manager.delete(delete_expr)
-        parent_chunk_store.delete_by_filename(filename)
+        _remove_bm25_stats_for_filename(safe_filename)
+        result = milvus_manager.delete_by_filename(safe_filename)
+        parent_chunk_store.delete_by_filename(safe_filename)
 
         return DocumentDeleteResponse(
-            filename=filename,
+            filename=safe_filename,
             chunks_deleted=result.get("delete_count", 0) if isinstance(result, dict) else 0,
-            message=f"成功删除文档 {filename} 的向量数据（本地文件保留）",
+            message=f"成功删除文档 {safe_filename} 的向量数据（本地文件保留）",
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"删除文档失败: {exc}") from exc

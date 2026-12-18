@@ -1,9 +1,11 @@
-import os
 import base64
 import hashlib
 import hmac
+import logging
+import os
 from datetime import datetime, timedelta, timezone
 
+from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
@@ -12,7 +14,17 @@ from sqlalchemy.orm import Session
 from database import SessionLocal
 from models import User
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-this-secret")
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_INSECURE_SECRET = "change-this-secret"
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", _DEFAULT_INSECURE_SECRET)
+if SECRET_KEY in {"", _DEFAULT_INSECURE_SECRET, "replace-with-strong-random-secret"}:
+    logger.warning(
+        "JWT_SECRET_KEY is using a default placeholder value. "
+        "Configure a strong random secret via environment variable before deploying."
+    )
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
 ADMIN_INVITE_CODE = os.getenv("ADMIN_INVITE_CODE", "")
@@ -127,6 +139,6 @@ def resolve_role(requested_role: str | None, admin_code: str | None) -> str:
     role = (requested_role or "user").strip().lower()
     if role != "admin":
         return "user"
-    if ADMIN_INVITE_CODE and admin_code == ADMIN_INVITE_CODE:
+    if ADMIN_INVITE_CODE and admin_code and hmac.compare_digest(admin_code, ADMIN_INVITE_CODE):
         return "admin"
     raise HTTPException(status_code=403, detail="管理员邀请码错误")

@@ -7,10 +7,13 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile
 from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader, UnstructuredExcelLoader
 
+from security import sanitize_filename
+
 MAX_CHAT_ATTACHMENTS = int(os.getenv("CHAT_ATTACHMENT_MAX_FILES", "6"))
 MAX_CHAT_ATTACHMENT_BYTES = int(os.getenv("CHAT_ATTACHMENT_MAX_BYTES", str(10 * 1024 * 1024)))
 MAX_ATTACHMENT_TEXT_CHARS = int(os.getenv("CHAT_ATTACHMENT_MAX_CHARS", "12000"))
 MAX_TOTAL_ATTACHMENT_TEXT_CHARS = int(os.getenv("CHAT_ATTACHMENT_TOTAL_MAX_CHARS", "50000"))
+_ATTACHMENT_READ_CHUNK_BYTES = 1024 * 1024
 
 TEXT_FILE_EXTENSIONS = {
     ".bat",
@@ -72,7 +75,8 @@ def _decode_text_bytes(payload: bytes) -> str:
 
 def _load_document_text(filename: str, payload: bytes, suffix: str) -> str:
     with tempfile.TemporaryDirectory(prefix="aurora-chat-") as temp_dir:
-        temp_path = Path(temp_dir) / filename
+        # Never write untrusted client filenames directly to disk; only preserve validated suffix.
+        temp_path = Path(temp_dir) / f"attachment{suffix}"
         temp_path.write_bytes(payload)
 
         if suffix == ".pdf":
@@ -112,25 +116,37 @@ async def prepare_chat_attachments(files: list[UploadFile] | None) -> list[dict]
     attachments: list[dict] = []
     total_chars = 0
     for file in upload_files:
-        filename = Path(file.filename or "").name
-        suffix = Path(filename).suffix.lower()
-        if suffix not in SUPPORTED_CHAT_FILE_EXTENSIONS:
+        try:
+            filename = sanitize_filename(
+                file.filename or "",
+                allowed_extensions=SUPPORTED_CHAT_FILE_EXTENSIONS,
+            )
+        except ValueError as exc:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"聊天附件不支持文件 {filename}。"
+                    f"聊天附件文件名不合法或不受支持：{exc}。"
                     "支持的类型包括：txt/md/json/csv/代码文件/pdf/docx/xlsx。"
                 ),
-            )
+            ) from exc
 
-        payload = await file.read()
+        chunks: list[bytes] = []
+        total_bytes = 0
+        while True:
+            chunk = await file.read(_ATTACHMENT_READ_CHUNK_BYTES)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > MAX_CHAT_ATTACHMENT_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"附件 {filename} 超过大小限制（{MAX_CHAT_ATTACHMENT_BYTES // (1024 * 1024)} MB）",
+                )
+            chunks.append(chunk)
+
+        payload = b"".join(chunks)
         if not payload:
             raise HTTPException(status_code=400, detail=f"附件 {filename} 为空，无法处理")
-        if len(payload) > MAX_CHAT_ATTACHMENT_BYTES:
-            raise HTTPException(
-                status_code=400,
-                detail=f"附件 {filename} 超过大小限制（{MAX_CHAT_ATTACHMENT_BYTES // (1024 * 1024)} MB）",
-            )
 
         try:
             extracted_text = (_extract_text_from_bytes(filename, payload) or "").strip()

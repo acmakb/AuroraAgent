@@ -1495,6 +1495,7 @@ textarea {
     background: var(--user-msg-bg);
     color: #ffffff;
     box-shadow: 0 12px 28px rgba(37, 99, 235, 0.18);
+    white-space: pre-wrap;
 }
 
 .input-area-wrapper {

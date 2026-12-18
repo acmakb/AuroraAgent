@@ -1,14 +1,20 @@
-from typing import Optional
-from urllib.parse import urlparse
+"""Tool definitions and request-isolated execution context for AuroraAgent."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
 import os
+import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Iterator, Optional
 
 import requests
 from dotenv import load_dotenv
+from langchain_core.tools import tool
 
-try:
-    from langchain_core.tools import tool
-except ImportError:
-    from langchain_core.tools import tool
+from security import is_safe_public_url
 
 load_dotenv()
 
@@ -21,14 +27,6 @@ FIRECRAWL_BASE_URL = os.getenv("FIRECRAWL_BASE_URL", "https://api.firecrawl.dev/
 NEWSAPI_KEY = os.getenv("NEWSAPI_KEY")
 NEWSAPI_BASE_URL = os.getenv("NEWSAPI_BASE_URL", "https://newsapi.org/v2").rstrip("/")
 
-_LAST_RAG_CONTEXT = None
-_KNOWLEDGE_TOOL_CALLS_THIS_TURN = 0
-_WEB_SEARCH_TOOL_CALLS_THIS_TURN = 0
-_WEBPAGE_READ_TOOL_CALLS_THIS_TURN = 0
-_NEWS_TOOL_CALLS_THIS_TURN = 0
-_RAG_STEP_QUEUE = None
-_RAG_STEP_LOOP = None
-
 _NEWSAPI_ALLOWED_CATEGORIES = {
     "business",
     "entertainment",
@@ -40,100 +38,249 @@ _NEWSAPI_ALLOWED_CATEGORIES = {
 }
 
 
-def _set_last_rag_context(context: dict):
-    global _LAST_RAG_CONTEXT
-    if not isinstance(context, dict):
-        _LAST_RAG_CONTEXT = context
-        return
+class TurnExecutionContext:
+    """Thread-safe, request-scoped state for a single agent turn.
 
-    existing = _LAST_RAG_CONTEXT if isinstance(_LAST_RAG_CONTEXT, dict) else {}
-    merged = dict(existing)
-    merged.update(context)
+    Held inside a ContextVar so concurrent FastAPI requests, asyncio tasks, and
+    LangGraph thread-pool tool workers for the same turn share this instance
+    without leaking state across users or requests.
+    """
 
-    existing_trace = existing.get("rag_trace") if isinstance(existing.get("rag_trace"), dict) else {}
-    incoming_trace = context.get("rag_trace") if isinstance(context.get("rag_trace"), dict) else None
-    if incoming_trace is not None:
-        rag_trace = dict(existing_trace)
-        rag_trace.update(incoming_trace)
-        merged["rag_trace"] = rag_trace
+    def __init__(self, step_queue=None, event_loop=None):
+        self._lock = threading.RLock()
+        self._tool_call_counts: dict[str, int] = {}
+        self._step_queue = None
+        self._step_loop = None
+        self._rag_context: Optional[dict] = None
+        if step_queue is not None:
+            self.set_step_queue(step_queue, event_loop=event_loop)
 
-    _LAST_RAG_CONTEXT = merged
+    def try_acquire_tool_slot(self, tool_name: str, max_calls: int = 1) -> bool:
+        with self._lock:
+            current = self._tool_call_counts.get(tool_name, 0)
+            if current >= max_calls:
+                return False
+            self._tool_call_counts[tool_name] = current + 1
+            return True
 
+    def get_tool_call_count(self, tool_name: str) -> int:
+        with self._lock:
+            return self._tool_call_counts.get(tool_name, 0)
 
-def get_last_rag_context(clear: bool = True) -> Optional[dict]:
-    global _LAST_RAG_CONTEXT
-    context = _LAST_RAG_CONTEXT
-    if clear:
-        _LAST_RAG_CONTEXT = None
-    return context
+    def reset_tool_guards(self) -> None:
+        with self._lock:
+            self._tool_call_counts.clear()
 
+    def set_step_queue(self, queue, event_loop=None) -> None:
+        with self._lock:
+            self._step_queue = queue
+            if queue is None:
+                self._step_loop = None
+                return
+            if event_loop is not None:
+                self._step_loop = event_loop
+                return
+            try:
+                self._step_loop = asyncio.get_running_loop()
+            except RuntimeError:
+                self._step_loop = None
 
-def reset_tool_call_guards():
-    global _KNOWLEDGE_TOOL_CALLS_THIS_TURN, _WEB_SEARCH_TOOL_CALLS_THIS_TURN, _WEBPAGE_READ_TOOL_CALLS_THIS_TURN, _NEWS_TOOL_CALLS_THIS_TURN
-    _KNOWLEDGE_TOOL_CALLS_THIS_TURN = 0
-    _WEB_SEARCH_TOOL_CALLS_THIS_TURN = 0
-    _WEBPAGE_READ_TOOL_CALLS_THIS_TURN = 0
-    _NEWS_TOOL_CALLS_THIS_TURN = 0
+    def detach_step_queue(self) -> None:
+        with self._lock:
+            self._step_queue = None
+            self._step_loop = None
 
+    def _ensure_rag_trace_locked(self) -> dict:
+        if not isinstance(self._rag_context, dict):
+            self._rag_context = {}
+        rag_trace = self._rag_context.get("rag_trace")
+        if not isinstance(rag_trace, dict):
+            rag_trace = {}
+            self._rag_context["rag_trace"] = rag_trace
+        rag_trace.setdefault("tool_used", True)
+        rag_trace.setdefault("tool_name", "")
+        rag_trace.setdefault("tool_sequence", [])
+        rag_trace.setdefault("tool_steps", [])
+        rag_trace.setdefault("tool_calls", [])
+        return rag_trace
 
-def set_rag_step_queue(queue):
-    global _RAG_STEP_QUEUE, _RAG_STEP_LOOP
-    _RAG_STEP_QUEUE = queue
-    if queue:
-        import asyncio
+    @staticmethod
+    def _refresh_tool_name(rag_trace: dict) -> None:
+        sequence = [item for item in rag_trace.get("tool_sequence", []) if item]
+        if not sequence:
+            return
+        rag_trace["tool_name"] = sequence[0] if len(sequence) == 1 else "multiple_tools"
 
-        try:
-            _RAG_STEP_LOOP = asyncio.get_running_loop()
-        except RuntimeError:
-            _RAG_STEP_LOOP = asyncio.get_event_loop()
-    else:
-        _RAG_STEP_LOOP = None
-
-
-def emit_rag_step(icon: str, label: str, detail: str = ""):
-    global _RAG_STEP_QUEUE, _RAG_STEP_LOOP
-    _append_tool_step(icon=icon, label=label, detail=detail)
-    if _RAG_STEP_QUEUE is not None and _RAG_STEP_LOOP is not None:
+    def emit_step(self, icon: str, label: str, detail: str = "") -> None:
         step = {"icon": icon, "label": label, "detail": detail}
+        with self._lock:
+            rag_trace = self._ensure_rag_trace_locked()
+            rag_trace["tool_steps"].append(dict(step))
+            queue = self._step_queue
+            loop = self._step_loop
+
+        if queue is None:
+            return
         try:
-            if not _RAG_STEP_LOOP.is_closed():
-                _RAG_STEP_LOOP.call_soon_threadsafe(_RAG_STEP_QUEUE.put_nowait, step)
+            if loop is not None:
+                if not loop.is_closed():
+                    loop.call_soon_threadsafe(queue.put_nowait, step)
+            else:
+                queue.put_nowait(step)
         except Exception:
             pass
 
+    def record_tool_call(
+        self,
+        name: str,
+        *,
+        input_summary: str = "",
+        output_summary: str = "",
+        url: str = "",
+        **extra_fields,
+    ) -> None:
+        with self._lock:
+            rag_trace = self._ensure_rag_trace_locked()
+            if name not in rag_trace["tool_sequence"]:
+                rag_trace["tool_sequence"].append(name)
+            self._refresh_tool_name(rag_trace)
 
-def _ensure_rag_trace() -> dict:
-    global _LAST_RAG_CONTEXT
-    if not isinstance(_LAST_RAG_CONTEXT, dict):
-        _LAST_RAG_CONTEXT = {}
-    rag_trace = _LAST_RAG_CONTEXT.get("rag_trace")
-    if not isinstance(rag_trace, dict):
-        rag_trace = {}
-        _LAST_RAG_CONTEXT["rag_trace"] = rag_trace
-    rag_trace.setdefault("tool_used", True)
-    rag_trace.setdefault("tool_name", "")
-    rag_trace.setdefault("tool_sequence", [])
-    rag_trace.setdefault("tool_steps", [])
-    rag_trace.setdefault("tool_calls", [])
-    return rag_trace
+            rag_trace["tool_calls"].append(
+                {
+                    "name": name,
+                    "input_summary": input_summary,
+                    "output_summary": output_summary,
+                    "url": url,
+                }
+            )
+            for key, value in extra_fields.items():
+                rag_trace[key] = value
+
+    def merge_rag_context(self, context: dict) -> None:
+        with self._lock:
+            if not isinstance(context, dict):
+                self._rag_context = context
+                return
+
+            existing = self._rag_context if isinstance(self._rag_context, dict) else {}
+            merged = dict(existing)
+
+            for key, value in context.items():
+                if key != "rag_trace":
+                    merged[key] = value
+
+            incoming_trace = context.get("rag_trace")
+            if isinstance(incoming_trace, dict):
+                existing_trace = existing.get("rag_trace") if isinstance(existing.get("rag_trace"), dict) else {}
+                rag_trace = dict(existing_trace)
+
+                existing_sequence = list(rag_trace.get("tool_sequence") or [])
+                existing_steps = list(rag_trace.get("tool_steps") or [])
+                existing_calls = list(rag_trace.get("tool_calls") or [])
+
+                for key, value in incoming_trace.items():
+                    if key in {"tool_sequence", "tool_steps", "tool_calls"}:
+                        continue
+                    rag_trace[key] = value
+
+                for item in incoming_trace.get("tool_sequence") or []:
+                    if item and item not in existing_sequence:
+                        existing_sequence.append(item)
+                for step in incoming_trace.get("tool_steps") or []:
+                    if step not in existing_steps:
+                        existing_steps.append(step)
+                for call in incoming_trace.get("tool_calls") or []:
+                    existing_calls.append(call)
+
+                rag_trace["tool_used"] = bool(rag_trace.get("tool_used", True))
+                rag_trace["tool_sequence"] = existing_sequence
+                rag_trace["tool_steps"] = existing_steps
+                rag_trace["tool_calls"] = existing_calls
+                self._refresh_tool_name(rag_trace)
+                merged["rag_trace"] = rag_trace
+
+            self._rag_context = merged
+
+    def get_rag_context(self, clear: bool = True) -> Optional[dict]:
+        with self._lock:
+            context = copy.deepcopy(self._rag_context)
+            if clear:
+                self._rag_context = None
+            return context
+
+    def get_rag_trace(self, clear: bool = False) -> Optional[dict]:
+        context = self.get_rag_context(clear=clear)
+        if not isinstance(context, dict):
+            return None
+        rag_trace = context.get("rag_trace")
+        return rag_trace if isinstance(rag_trace, dict) else None
 
 
-def _refresh_tool_name(rag_trace: dict) -> None:
-    sequence = [item for item in rag_trace.get("tool_sequence", []) if item]
-    if not sequence:
+_TURN_CONTEXT: ContextVar[Optional[TurnExecutionContext]] = ContextVar(
+    "aurora_turn_execution_context",
+    default=None,
+)
+
+
+def get_current_turn_context() -> Optional[TurnExecutionContext]:
+    return _TURN_CONTEXT.get()
+
+
+def bind_turn_context(ctx: TurnExecutionContext) -> TurnExecutionContext:
+    """Bind an existing TurnExecutionContext into the current contextvars.Context."""
+    _TURN_CONTEXT.set(ctx)
+    return ctx
+
+
+def _get_or_create_turn_context() -> TurnExecutionContext:
+    ctx = _TURN_CONTEXT.get()
+    if ctx is None:
+        ctx = TurnExecutionContext()
+        _TURN_CONTEXT.set(ctx)
+    return ctx
+
+
+@contextmanager
+def turn_execution_context(step_queue=None, event_loop=None) -> Iterator[TurnExecutionContext]:
+    """Bind an isolated TurnExecutionContext for the duration of one chat turn."""
+    ctx = TurnExecutionContext(step_queue=step_queue, event_loop=event_loop)
+    token = _TURN_CONTEXT.set(ctx)
+    try:
+        yield ctx
+    finally:
+        ctx.detach_step_queue()
+        _TURN_CONTEXT.reset(token)
+
+
+def _set_last_rag_context(context: dict) -> None:
+    _get_or_create_turn_context().merge_rag_context(context)
+
+
+def get_last_rag_context(clear: bool = True) -> Optional[dict]:
+    ctx = _TURN_CONTEXT.get()
+    if ctx is None:
+        return None
+    return ctx.get_rag_context(clear=clear)
+
+
+def reset_tool_call_guards() -> None:
+    _get_or_create_turn_context().reset_tool_guards()
+
+
+def set_rag_step_queue(queue, event_loop=None) -> None:
+    ctx = _TURN_CONTEXT.get()
+    if queue is None:
+        if ctx is not None:
+            ctx.detach_step_queue()
         return
-    rag_trace["tool_name"] = sequence[0] if len(sequence) == 1 else "multiple_tools"
+    _get_or_create_turn_context().set_step_queue(queue, event_loop=event_loop)
 
 
-def _append_tool_step(icon: str, label: str, detail: str = "") -> None:
-    rag_trace = _ensure_rag_trace()
-    rag_trace["tool_steps"].append(
-        {
-            "icon": icon,
-            "label": label,
-            "detail": detail,
-        }
-    )
+def emit_rag_step(icon: str, label: str, detail: str = "") -> None:
+    ctx = _TURN_CONTEXT.get()
+    if ctx is None:
+        return
+    ctx.emit_step(icon=icon, label=label, detail=detail)
 
 
 def _record_tool_call(
@@ -144,21 +291,13 @@ def _record_tool_call(
     url: str = "",
     **extra_fields,
 ) -> None:
-    rag_trace = _ensure_rag_trace()
-    if name not in rag_trace["tool_sequence"]:
-        rag_trace["tool_sequence"].append(name)
-    _refresh_tool_name(rag_trace)
-
-    rag_trace["tool_calls"].append(
-        {
-            "name": name,
-            "input_summary": input_summary,
-            "output_summary": output_summary,
-            "url": url,
-        }
+    _get_or_create_turn_context().record_tool_call(
+        name,
+        input_summary=input_summary,
+        output_summary=output_summary,
+        url=url,
+        **extra_fields,
     )
-    for key, value in extra_fields.items():
-        rag_trace[key] = value
 
 
 def _clip_text(text: str, max_chars: int) -> tuple[str, bool]:
@@ -166,11 +305,6 @@ def _clip_text(text: str, max_chars: int) -> tuple[str, bool]:
     if len(content) <= max_chars:
         return content, False
     return content[:max_chars].rstrip() + "\n...[truncated]", True
-
-
-def _is_http_url(url: str) -> bool:
-    parsed = urlparse((url or "").strip())
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
 
 def _error_text(prefix: str, response: requests.Response) -> str:
@@ -189,12 +323,21 @@ def _normalize_page_size(value: int, *, default: int = 5, minimum: int = 1, maxi
 @tool("get_current_weather")
 def get_current_weather(location: str, extensions: Optional[str] = "base") -> str:
     """Get current weather information for a city using the configured AMap weather API."""
+    ctx = _get_or_create_turn_context()
+    if not ctx.try_acquire_tool_slot("get_current_weather", max_calls=2):
+        return (
+            "TOOL_CALL_LIMIT_REACHED: get_current_weather has reached its per-turn call limit. "
+            "Use the weather results already retrieved and provide the final answer."
+        )
+
     if not location:
         return "location is required"
     if extensions not in ("base", "all"):
         return "extensions must be either 'base' or 'all'"
     if not AMAP_WEATHER_API or not AMAP_API_KEY:
         return "Weather tool is not configured. Missing AMAP_WEATHER_API or AMAP_API_KEY."
+
+    emit_rag_step("🌤️", "Querying weather", _clip_text(location, 60)[0])
 
     params = {
         "key": AMAP_API_KEY,
@@ -215,8 +358,15 @@ def get_current_weather(location: str, extensions: Optional[str] = "base") -> st
             if not lives:
                 return f"No live weather data found for {location}."
             weather = lives[0]
+            city = weather.get("city", location)
+            summary = f"{city}: {weather.get('weather', 'unknown')} {weather.get('temperature', 'unknown')}°C"
+            _record_tool_call(
+                "get_current_weather",
+                input_summary=_clip_text(location, 80)[0],
+                output_summary=summary,
+            )
             return (
-                f"City: {weather.get('city', location)}\n"
+                f"City: {city}\n"
                 f"Weather: {weather.get('weather', 'unknown')}\n"
                 f"Temperature: {weather.get('temperature', 'unknown')} C\n"
                 f"Humidity: {weather.get('humidity', 'unknown')}%\n"
@@ -230,8 +380,14 @@ def get_current_weather(location: str, extensions: Optional[str] = "base") -> st
             return f"No forecast data found for {location}."
         forecast = forecasts[0]
         today = (forecast.get("casts") or [{}])[0]
+        city = forecast.get("city", location)
+        _record_tool_call(
+            "get_current_weather",
+            input_summary=_clip_text(f"{location} (forecast)", 80)[0],
+            output_summary=f"{city}: {today.get('dayweather', 'unknown')} / {today.get('nightweather', 'unknown')}",
+        )
         return (
-            f"City: {forecast.get('city', location)}\n"
+            f"City: {city}\n"
             f"Updated At: {forecast.get('reporttime', 'unknown')}\n"
             f"Day Weather: {today.get('dayweather', 'unknown')}\n"
             f"Night Weather: {today.get('nightweather', 'unknown')}\n"
@@ -248,13 +404,12 @@ def get_current_weather(location: str, extensions: Optional[str] = "base") -> st
 @tool("search_knowledge_base")
 def search_knowledge_base(query: str) -> str:
     """Search the local knowledge base using hybrid retrieval over the indexed documents."""
-    global _KNOWLEDGE_TOOL_CALLS_THIS_TURN
-    if _KNOWLEDGE_TOOL_CALLS_THIS_TURN >= 1:
+    ctx = _get_or_create_turn_context()
+    if not ctx.try_acquire_tool_slot("search_knowledge_base", max_calls=1):
         return (
             "TOOL_CALL_LIMIT_REACHED: search_knowledge_base has already been called once in this turn. "
             "Use the existing retrieval result and provide the final answer directly."
         )
-    _KNOWLEDGE_TOOL_CALLS_THIS_TURN += 1
 
     from rag_pipeline import run_rag_graph
 
@@ -262,27 +417,17 @@ def search_knowledge_base(query: str) -> str:
 
     docs = rag_result.get("docs", []) if isinstance(rag_result, dict) else []
     rag_trace = rag_result.get("rag_trace", {}) if isinstance(rag_result, dict) else {}
-    if rag_trace is None:
+    if not isinstance(rag_trace, dict):
         rag_trace = {}
-    rag_trace.setdefault("tool_used", True)
-    if "search_knowledge_base" not in rag_trace.get("tool_sequence", []):
-        rag_trace["tool_sequence"] = list(rag_trace.get("tool_sequence", [])) + ["search_knowledge_base"]
-    rag_trace["tool_name"] = (
-        "search_knowledge_base"
-        if len(rag_trace.get("tool_sequence", [])) == 1
-        else "multiple_tools"
-    )
-    rag_trace.setdefault("tool_calls", [])
-    rag_trace["tool_calls"].append(
-        {
-            "name": "search_knowledge_base",
-            "input_summary": _clip_text(query, 120)[0],
-            "output_summary": f"{len(docs)} retrieved chunk(s)",
-            "url": "",
-        }
-    )
+
     if rag_trace:
-        _set_last_rag_context({"rag_trace": rag_trace})
+        ctx.merge_rag_context({"rag_trace": rag_trace})
+    ctx.record_tool_call(
+        "search_knowledge_base",
+        input_summary=_clip_text(query, 120)[0],
+        output_summary=f"{len(docs)} retrieved chunk(s)",
+        url="",
+    )
 
     if not docs:
         return "No relevant documents found in the knowledge base."
@@ -300,13 +445,12 @@ def search_knowledge_base(query: str) -> str:
 @tool("search_web")
 def search_web(query: str, topic: str = "general") -> str:
     """Search the live web for recent or public information. Use this for current events, external facts, or web discovery."""
-    global _WEB_SEARCH_TOOL_CALLS_THIS_TURN
-    if _WEB_SEARCH_TOOL_CALLS_THIS_TURN >= 1:
+    ctx = _get_or_create_turn_context()
+    if not ctx.try_acquire_tool_slot("search_web", max_calls=1):
         return (
             "TOOL_CALL_LIMIT_REACHED: search_web has already been called once in this turn. "
             "Use the returned search results, and if needed call read_webpage once for a single URL before answering."
         )
-    _WEB_SEARCH_TOOL_CALLS_THIS_TURN += 1
 
     if not query.strip():
         return "query is required"
@@ -412,13 +556,12 @@ def get_latest_news(
     max_results: int = 5,
 ) -> str:
     """Get the latest news headlines for a topic and country using NewsAPI top headlines."""
-    global _NEWS_TOOL_CALLS_THIS_TURN
-    if _NEWS_TOOL_CALLS_THIS_TURN >= 1:
+    ctx = _get_or_create_turn_context()
+    if not ctx.try_acquire_tool_slot("get_latest_news", max_calls=1):
         return (
             "TOOL_CALL_LIMIT_REACHED: get_latest_news has already been called once in this turn. "
             "Use the returned headlines, and if needed call read_webpage once for a single article URL before answering."
         )
-    _NEWS_TOOL_CALLS_THIS_TURN += 1
 
     if not NEWSAPI_KEY:
         return "Latest news tool is not configured. Missing NEWSAPI_KEY."
@@ -562,17 +705,17 @@ def get_latest_news(
 @tool("read_webpage")
 def read_webpage(url: str) -> str:
     """Read a public web page and return clean markdown content. Use this when the user provides a URL or after search_web returns a promising page."""
-    global _WEBPAGE_READ_TOOL_CALLS_THIS_TURN
-    if _WEBPAGE_READ_TOOL_CALLS_THIS_TURN >= 1:
+    ctx = _get_or_create_turn_context()
+    if not ctx.try_acquire_tool_slot("read_webpage", max_calls=1):
         return (
             "TOOL_CALL_LIMIT_REACHED: read_webpage has already been called once in this turn. "
             "Use the retrieved page content and provide the final answer."
         )
-    _WEBPAGE_READ_TOOL_CALLS_THIS_TURN += 1
 
     target_url = (url or "").strip()
-    if not _is_http_url(target_url):
-        return "read_webpage requires a valid public http/https URL."
+    is_valid, reason = is_safe_public_url(target_url)
+    if not is_valid:
+        return f"read_webpage rejected unsafe URL: {reason}"
     if not FIRECRAWL_API_KEY:
         return "Webpage reader tool is not configured. Missing FIRECRAWL_API_KEY."
 

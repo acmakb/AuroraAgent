@@ -39,16 +39,17 @@ AuroraAgent 是一个基于 **FastAPI + Vue 3 + LangChain / LangGraph + Milvus +
 ```text
 AuroraAgent/
 ├── backend/
-│   ├── app.py                 # FastAPI 入口、CORS、静态资源挂载
-│   ├── api.py                 # 认证、聊天/流式聊天、会话管理、文档管理接口
-│   ├── agent.py               # Agent 初始化、工具注册、流式调度、会话存储与摘要
-│   ├── tools.py               # 5 个 Agent Tools 与实时步骤/Trace 记录
+│   ├── app.py                 # FastAPI 入口、lifespan、CORS 与安全响应头、静态资源挂载
+│   ├── api.py                 # 认证、聊天/流式聊天、会话管理、文档安全上传与管理接口
+│   ├── agent.py               # Agent 初始化、ContextVar 流式调度、增量会话存储与无损滚动摘要
+│   ├── tools.py               # 5 个 Agent Tools 与请求级隔离 TurnExecutionContext
+│   ├── security.py            # 文件名清洗、路径边界、CORS 策略、SSRF 与安全过滤工具
 │   ├── chat_attachments.py    # 聊天附件校验、文本抽取与上下文拼装
 │   ├── rag_pipeline.py        # LangGraph RAG 工作流（检索 -> 评分 -> 重写 -> 二次召回）
 │   ├── rag_utils.py           # Hybrid/Dense 检索、Jina Rerank、Auto-merging、Step-back/HyDE
 │   ├── document_loader.py     # PDF / Word / Excel 加载与三级分块
 │   ├── embedding.py           # 本地 BGE-M3 稠密向量 + BM25 稀疏向量（增量持久化）
-│   ├── milvus_client.py       # Milvus 集合管理、混合检索、分页查询与断连重连
+│   ├── milvus_client.py       # Milvus 集合管理、混合检索、参数化过滤与断连重连
 │   ├── milvus_writer.py       # 文档批量向量化入库
 │   ├── parent_chunk_store.py  # L1/L2 父块存储（PostgreSQL + Redis）
 │   ├── auth.py                # JWT 鉴权、PBKDF2 密码哈希、RBAC 权限校验
@@ -57,9 +58,10 @@ AuroraAgent/
 │   ├── cache.py               # Redis JSON 缓存封装
 │   └── schemas.py             # Pydantic 请求与响应模型
 ├── frontend/
-│   ├── index.html             # 极光助手 Vue 3 单页结构
-│   ├── script.js              # SSE 流解析、思考状态机、附件与文档管理逻辑
+│   ├── index.html             # 极光助手 Vue 3 单页结构（集成 DOMPurify XSS 防护）
+│   ├── script.js              # SSE 流解析、思考状态机、安全 Markdown 渲染、附件与文档管理
 │   └── style.css              # 页面样式
+├── tests/                     # 并发隔离、增量持久化、安全加固自动化回归测试套件
 ├── docker-compose.yml         # PostgreSQL / Redis / Milvus / etcd / MinIO / Attu 编排
 ├── test_langsmith_eval.py     # LangSmith 评测脚本
 ├── pyproject.toml             # Python 依赖配置
@@ -132,6 +134,12 @@ uv run python backend/app.py
 - Web 界面：`http://127.0.0.1:8000/`
 - Swagger API 文档：`http://127.0.0.1:8000/docs`
 
+### 6. 运行自动化测试
+
+```bash
+uv run pytest -v
+```
+
 ---
 
 ## API 概览
@@ -147,6 +155,6 @@ uv run python backend/app.py
 
 ## 后续升级规划
 
-- [ ] **并发与工程治理**：将工具/流式状态改造为 `ContextVar` 请求级隔离，优化增量消息落库与大文件异步入库队列，补齐前端 Markdown 安全净化（DOMPurify）与安全加固。
-- [ ] **RAG 检索与评测闭环**：优化 Rerank 与 Auto-merging 顺序及中文/数字分词，搭建 RAGAS / LLM-as-a-Judge 自动化消融评测体系。
-- [ ] **Agent 架构演进**：升级为多子图可控工作流（意图路由、引用溯源核验、附件临时检索索引及人工介入 Checkpoint）。
+- [x] **P0 并发、数据一致性与安全治理**：完成 `ContextVar` 请求级隔离消除多用户串流、增量消息持久化与无损滚动摘要、单条聚合 SQL 消除 N+1、Milvus 参数化过滤防注入、上传路径边界校验与限流、SSRF/CORS/CSP 加固、前端 DOMPurify 防 XSS 及 53 项回归测试。
+- [ ] **P1 RAG 检索与评测闭环**：优化 Rerank 与 Auto-merging 顺序及中文/数字分词，异步化文档入库任务队列，搭建 RAGAS / LLM-as-a-Judge 自动化消融评测体系。
+- [ ] **P2 Agent 架构演进**：升级为多子图可控工作流（意图路由、引用溯源核验、附件临时检索索引及人工介入 Checkpoint）。

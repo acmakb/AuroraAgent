@@ -29,7 +29,8 @@ createApp({
                 role: 'user',
                 admin_code: ''
             },
-            authLoading: false
+            authLoading: false,
+            sanitizerConfigured: false
         };
     },
     computed: {
@@ -42,6 +43,7 @@ createApp({
     },
     async mounted() {
         this.configureMarked();
+        this.configureSanitizer();
         if (this.token) {
             try {
                 await this.fetchMe();
@@ -63,8 +65,46 @@ createApp({
             });
         },
 
+        configureSanitizer() {
+            if (typeof window === 'undefined' || !window.DOMPurify || this.sanitizerConfigured) {
+                return;
+            }
+            window.DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+                if (node.tagName === 'A' && node.hasAttribute('href')) {
+                    const href = (node.getAttribute('href') || '').trim();
+                    if (!/^(https?:\/\/|mailto:|#|\/(?!\/))/i.test(href)) {
+                        node.removeAttribute('href');
+                    } else {
+                        node.setAttribute('target', '_blank');
+                        node.setAttribute('rel', 'noopener noreferrer nofollow');
+                    }
+                }
+            });
+            this.sanitizerConfigured = true;
+        },
+
         parseMarkdown(text) {
-            return marked.parse(text || '');
+            const raw = text || '';
+            // Fail-closed: if DOMPurify or marked failed to load (e.g., CDN blocked), never render unsanitized HTML.
+            if (typeof window === 'undefined' || !window.DOMPurify || typeof marked === 'undefined') {
+                return `<p>${this.escapeHtml(raw).replace(/\n/g, '<br>')}</p>`;
+            }
+            this.configureSanitizer();
+            const rendered = marked.parse(raw);
+            return window.DOMPurify.sanitize(rendered, {
+                USE_PROFILES: { html: true },
+                FORBID_TAGS: [
+                    'style', 'script', 'iframe', 'object', 'embed',
+                    'form', 'input', 'textarea', 'select', 'button',
+                    'meta', 'link', 'base'
+                ],
+                FORBID_ATTR: [
+                    'style', 'onerror', 'onload', 'onclick',
+                    'onmouseover', 'onfocus', 'onblur', 'srcdoc'
+                ],
+                ALLOW_DATA_ATTR: false,
+                ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
+            });
         },
 
         escapeHtml(text) {

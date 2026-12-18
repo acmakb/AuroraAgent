@@ -1,47 +1,94 @@
+"""FastAPI application entrypoint with hardened CORS, lifespan init, and security headers."""
+
+from contextlib import asynccontextmanager
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pathlib import Path
-import os
 
-import api as api_module
-from database import init_db
+load_dotenv()
+
+import api as api_module  # noqa: E402
+from database import init_db  # noqa: E402
+from security import resolve_cors_config  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # AuroraAgent/
 FRONTEND_DIR = BASE_DIR / "frontend"
 
+# Pragmatic CSP for Vue 3 CDN runtime template compiler without allowing unsafe inline <script>.
+APP_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
+    "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; "
+    "img-src 'self' https: data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Aurora Agent API") # 创造应用 
 
-    @app.on_event("startup")
-    async def _startup_init_db():
-        init_db() # FastAPI 启动时自动执行 init_db()。
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    init_db()
+    yield
 
-    app.add_middleware( # 允许跨域
-        CORSMiddleware,
-        allow_origins=["*"],  # 来源
-        allow_credentials=True,  # 凭证
-        allow_methods=["*"], # 方法
-        allow_headers=["*"], # 头
+
+def create_app(
+    *,
+    cors_origins_raw: str | None = None,
+    cors_allow_credentials_raw: str | None = None,
+) -> FastAPI:
+    app = FastAPI(
+        title="Aurora Agent API",
+        version="0.1.0",
+        lifespan=_lifespan,
     )
 
-    # No-cache middleware for development ：开发时避免浏览器缓存前端页面。
+    allow_origins, allow_credentials = resolve_cors_config(
+        cors_origins_raw if cors_origins_raw is not None else os.getenv("CORS_ALLOW_ORIGINS"),
+        (
+            cors_allow_credentials_raw
+            if cors_allow_credentials_raw is not None
+            else os.getenv("CORS_ALLOW_CREDENTIALS")
+        ),
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allow_origins,
+        allow_credentials=allow_credentials,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+    )
+
     @app.middleware("http")
-    async def _no_cache(request, call_next):
+    async def _security_and_cache_headers(request, call_next):
         response = await call_next(request)
         path = request.url.path or ""
+
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+        # Keep FastAPI's built-in Swagger/ReDoc UI working while enforcing strict CSP on app pages.
+        if not path.startswith(("/docs", "/redoc", "/openapi.json")):
+            response.headers.setdefault("Content-Security-Policy", APP_CONTENT_SECURITY_POLICY)
+
         if path == "/" or path.endswith((".html", ".js", ".css")):
-            # 设置 HTTP 头部，告诉浏览器不要缓存这些资源。
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
+
         return response
 
-    app.include_router(api_module.router)#它把 api.py 里面定义的接口挂到当前 app 上。
+    app.include_router(api_module.router)
 
-    # serve frontend static files at root
-    # 让 FastAPI 直接托管 frontend 文件夹。如果 FRONTEND_DIR 存在，就把它挂载到根路径 "/"，并且告诉 FastAPI 这是一个静态文件目录，html=True 表示如果访问根路径就返回 index.html。
     if FRONTEND_DIR.exists():
         app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="static")
 
@@ -52,14 +99,5 @@ app = create_app()
 
 if __name__ == "__main__":
     import uvicorn
-# 环境变量 HOST，如果没有，就用： 0.0.0.0 
-# 优先读取环境变量 PORT，如果没有，就用：
+
     uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", 8000)))
-
-
-# 用户访问 http://localhost:8000
-#         ↓
-# FastAPI
-#         ↓
-# 如果是 /api/... 请求 → 交给 api.py
-# 如果是 / 或 html/js/css → 返回 frontend 里的静态文件

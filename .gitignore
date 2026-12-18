@@ -18,6 +18,7 @@ venv/
 .vscode/
 .deep-copilot/
 .ipynb_checkpoints/
+.pytest_cache/
 
 # Runtime data & Docker volumes
 volumes/

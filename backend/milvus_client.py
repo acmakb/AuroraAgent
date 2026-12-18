@@ -1,8 +1,9 @@
-"""Milvus 客户端 - 支持密集向量+稀疏向量混合检索"""
+"""Milvus 客户端 - 支持密集向量+稀疏向量混合检索与参数化安全过滤"""
+
 import os
 import threading
 from dotenv import load_dotenv
-from pymilvus import MilvusClient, DataType, AnnSearchRequest, RRFRanker
+from pymilvus import AnnSearchRequest, DataType, MilvusClient, RRFRanker
 
 load_dotenv()
 
@@ -11,7 +12,7 @@ QUERY_MAX_LIMIT = 16384
 
 
 class MilvusManager:
-    """Milvus 连接和集合管理 - 支持混合检索"""
+    """Milvus 连接和集合管理 - 支持混合检索与参数化过滤表达式"""
 
     def __init__(self):
         self.host = os.getenv("MILVUS_HOST", "localhost")
@@ -73,6 +74,7 @@ class MilvusManager:
         """
         if dense_dim is None:
             dense_dim = int(os.getenv("DENSE_EMBEDDING_DIM", "1024"))
+
         def _init(client: MilvusClient):
             if not client.has_collection(self.collection_name):
                 schema = client.create_schema(auto_id=True, enable_dynamic_field=True)
@@ -108,7 +110,7 @@ class MilvusManager:
                     field_name="dense_embedding",
                     index_type="HNSW",
                     metric_type="IP",
-                    params={"M": 16, "efConstruction": 256}
+                    params={"M": 16, "efConstruction": 256},
                 )
 
                 # 稀疏向量索引
@@ -116,13 +118,13 @@ class MilvusManager:
                     field_name="sparse_embedding",
                     index_type="SPARSE_INVERTED_INDEX",
                     metric_type="IP",
-                    params={"drop_ratio_build": 0.2}
+                    params={"drop_ratio_build": 0.2},
                 )
 
                 client.create_collection(
                     collection_name=self.collection_name,
                     schema=schema,
-                    index_params=index_params
+                    index_params=index_params,
                 )
 
         self._run_with_reconnect(_init)
@@ -137,8 +139,10 @@ class MilvusManager:
         output_fields: list[str] = None,
         limit: int = 10000,
         offset: int = 0,
+        filter_params: dict | None = None,
     ):
-        """查询数据。limit 不宜超过 QUERY_MAX_LIMIT。"""
+        """查询数据。limit 不宜超过 QUERY_MAX_LIMIT，支持参数化 filter_params 防止表达式注入。"""
+        kwargs = {"filter_params": filter_params} if filter_params else {}
         return self._run_with_reconnect(
             lambda client: client.query(
                 collection_name=self.collection_name,
@@ -146,12 +150,19 @@ class MilvusManager:
                 output_fields=output_fields or ["filename", "file_type"],
                 limit=min(limit, QUERY_MAX_LIMIT),
                 offset=offset,
+                **kwargs,
             )
         )
 
-    def query_all(self, filter_expr: str = "", output_fields: list[str] | None = None) -> list:
+    def query_all(
+        self,
+        filter_expr: str = "",
+        output_fields: list[str] | None = None,
+        filter_params: dict | None = None,
+    ) -> list:
         """分页拉取匹配 filter 的全部行，避免单次 limit 超过服务端窗口。"""
         fields = output_fields or ["filename", "file_type"]
+        kwargs = {"filter_params": filter_params} if filter_params else {}
         out: list = []
         offset = 0
         while True:
@@ -162,6 +173,7 @@ class MilvusManager:
                     output_fields=fields,
                     limit=QUERY_MAX_LIMIT,
                     offset=offset,
+                    **kwargs,
                 )
             )
             if not batch:
@@ -172,15 +184,26 @@ class MilvusManager:
             offset += len(batch)
         return out
 
+    def query_by_filename(
+        self,
+        filename: str,
+        output_fields: list[str] | None = None,
+    ) -> list:
+        """使用参数化过滤表达式按文件名安全查询分块。"""
+        return self.query_all(
+            filter_expr="filename == {filename}",
+            filter_params={"filename": filename},
+            output_fields=output_fields,
+        )
+
     def get_chunks_by_ids(self, chunk_ids: list[str]) -> list[dict]:
-        """根据 chunk_id 批量查询分块（用于 Auto-merging 拉取父块）"""
+        """根据 chunk_id 批量参数化查询分块（用于 Auto-merging 拉取父块）。"""
         ids = [item for item in chunk_ids if item]
         if not ids:
             return []
-        quoted_ids = ", ".join([f'"{item}"' for item in ids])
-        filter_expr = f"chunk_id in [{quoted_ids}]"
         return self.query(
-            filter_expr=filter_expr,
+            filter_expr="chunk_id in {chunk_ids}",
+            filter_params={"chunk_ids": ids},
             output_fields=[
                 "text",
                 "filename",
@@ -200,17 +223,12 @@ class MilvusManager:
         dense_embedding: list[float],
         sparse_embedding: dict,
         top_k: int = 5,
-        rrf_k: int = 60,     #可调节
+        rrf_k: int = 60,
         filter_expr: str = "",
+        filter_params: dict | None = None,
     ) -> list[dict]:
         """
         混合检索 - 使用 RRF 融合密集向量和稀疏向量的检索结果
-        
-        :param dense_embedding: 密集向量
-        :param sparse_embedding: 稀疏向量 {index: value, ...}
-        :param top_k: 返回结果数量
-        :param rrf_k: RRF 算法参数 k，默认60
-        :return: 检索结果列表
         """
         output_fields = [
             "text",
@@ -223,62 +241,69 @@ class MilvusManager:
             "chunk_level",
             "chunk_idx",
         ]
-        
-        # 密集向量搜索请求
+
+        req_kwargs = {"expr_params": filter_params} if filter_params else {}
+
         dense_search = AnnSearchRequest(
             data=[dense_embedding],
             anns_field="dense_embedding",
             param={"metric_type": "IP", "params": {"ef": 64}},
-            limit=top_k * 2,  # 多取一些用于融合
+            limit=top_k * 2,
             expr=filter_expr,
+            **req_kwargs,
         )
-        
-        # 稀疏向量搜索请求
+
         sparse_search = AnnSearchRequest(
             data=[sparse_embedding],
             anns_field="sparse_embedding",
             param={"metric_type": "IP", "params": {"drop_ratio_search": 0.2}},
             limit=top_k * 2,
             expr=filter_expr,
+            **req_kwargs,
         )
-        
-        # 使用 RRF 排序算法融合结果
+
         reranker = RRFRanker(k=rrf_k)
-        
+
         results = self._run_with_reconnect(
             lambda client: client.hybrid_search(
                 collection_name=self.collection_name,
                 reqs=[dense_search, sparse_search],
                 ranker=reranker,
                 limit=top_k,
-                output_fields=output_fields
+                output_fields=output_fields,
             )
         )
-        
-        # 格式化返回结果
+
         formatted_results = []
         for hits in results:
             for hit in hits:
-                formatted_results.append({
-                    "id": hit.get("id"),
-                    "text": hit.get("text", ""),
-                    "filename": hit.get("filename", ""),
-                    "file_type": hit.get("file_type", ""),
-                    "page_number": hit.get("page_number", 0),
-                    "chunk_id": hit.get("chunk_id", ""),
-                    "parent_chunk_id": hit.get("parent_chunk_id", ""),
-                    "root_chunk_id": hit.get("root_chunk_id", ""),
-                    "chunk_level": hit.get("chunk_level", 0),
-                    "chunk_idx": hit.get("chunk_idx", 0),
-                    "score": hit.get("distance", 0.0)
-                })
-        
+                formatted_results.append(
+                    {
+                        "id": hit.get("id"),
+                        "text": hit.get("text", ""),
+                        "filename": hit.get("filename", ""),
+                        "file_type": hit.get("file_type", ""),
+                        "page_number": hit.get("page_number", 0),
+                        "chunk_id": hit.get("chunk_id", ""),
+                        "parent_chunk_id": hit.get("parent_chunk_id", ""),
+                        "root_chunk_id": hit.get("root_chunk_id", ""),
+                        "chunk_level": hit.get("chunk_level", 0),
+                        "chunk_idx": hit.get("chunk_idx", 0),
+                        "score": hit.get("distance", 0.0),
+                    }
+                )
+
         return formatted_results
 
-    def dense_retrieve(self, dense_embedding: list[float], top_k: int = 5, filter_expr: str = "") -> list[dict]:
-        """
-        仅使用密集向量检索（降级模式，用于稀疏向量不可用时）
-        """
+    def dense_retrieve(
+        self,
+        dense_embedding: list[float],
+        top_k: int = 5,
+        filter_expr: str = "",
+        filter_params: dict | None = None,
+    ) -> list[dict]:
+        """仅使用密集向量检索（降级模式，用于稀疏向量不可用时）。"""
+        kwargs = {"filter_params": filter_params} if filter_params else {}
         results = self._run_with_reconnect(
             lambda client: client.search(
                 collection_name=self.collection_name,
@@ -298,35 +323,48 @@ class MilvusManager:
                     "chunk_idx",
                 ],
                 filter=filter_expr,
+                **kwargs,
             )
         )
-        
+
         formatted_results = []
         for hits in results:
             for hit in hits:
-                formatted_results.append({
-                    "id": hit.get("id"),
-                    "text": hit.get("entity", {}).get("text", ""),
-                    "filename": hit.get("entity", {}).get("filename", ""),
-                    "file_type": hit.get("entity", {}).get("file_type", ""),
-                    "page_number": hit.get("entity", {}).get("page_number", 0),
-                    "chunk_id": hit.get("entity", {}).get("chunk_id", ""),
-                    "parent_chunk_id": hit.get("entity", {}).get("parent_chunk_id", ""),
-                    "root_chunk_id": hit.get("entity", {}).get("root_chunk_id", ""),
-                    "chunk_level": hit.get("entity", {}).get("chunk_level", 0),
-                    "chunk_idx": hit.get("entity", {}).get("chunk_idx", 0),
-                    "score": hit.get("distance", 0.0)
-                })
-        
+                entity = hit.get("entity", {})
+                formatted_results.append(
+                    {
+                        "id": hit.get("id"),
+                        "text": entity.get("text", ""),
+                        "filename": entity.get("filename", ""),
+                        "file_type": entity.get("file_type", ""),
+                        "page_number": entity.get("page_number", 0),
+                        "chunk_id": entity.get("chunk_id", ""),
+                        "parent_chunk_id": entity.get("parent_chunk_id", ""),
+                        "root_chunk_id": entity.get("root_chunk_id", ""),
+                        "chunk_level": entity.get("chunk_level", 0),
+                        "chunk_idx": entity.get("chunk_idx", 0),
+                        "score": hit.get("distance", 0.0),
+                    }
+                )
+
         return formatted_results
 
-    def delete(self, filter_expr: str):
-        """删除数据"""
+    def delete(self, filter_expr: str, filter_params: dict | None = None):
+        """删除数据，支持参数化 filter_params 防止表达式注入。"""
+        kwargs = {"filter_params": filter_params} if filter_params else {}
         return self._run_with_reconnect(
             lambda client: client.delete(
                 collection_name=self.collection_name,
-                filter=filter_expr
+                filter=filter_expr,
+                **kwargs,
             )
+        )
+
+    def delete_by_filename(self, filename: str):
+        """使用参数化过滤表达式按文件名安全删除分块。"""
+        return self.delete(
+            filter_expr="filename == {filename}",
+            filter_params={"filename": filename},
         )
 
     def has_collection(self) -> bool:
@@ -335,6 +373,7 @@ class MilvusManager:
 
     def drop_collection(self):
         """删除集合（用于重建 schema）"""
+
         def _drop(client: MilvusClient):
             if client.has_collection(self.collection_name):
                 client.drop_collection(self.collection_name)
