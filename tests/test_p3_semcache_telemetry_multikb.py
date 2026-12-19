@@ -331,3 +331,97 @@ def test_multi_kb_tenant_isolation_rbac_and_chunk_namespacing(isolated_db, monke
         resp_metrics = client.get("/metrics/summary")
         assert resp_metrics.status_code == 200
         assert "cache_hit_rate" in resp_metrics.json()
+        assert "feedback_up" in resp_metrics.json()
+
+
+def test_frontend_ux_hooks_session_rename_feedback_and_private_kb_md_upload(
+    isolated_db, monkeypatch, tmp_path
+):
+    """Verify auto session titles + PATCH rename, POST /feedback metrics, and private KB Markdown upload RBAC."""
+    import api as api_module
+    import app as app_module
+    from auth import get_current_user
+
+    db = isolated_db["SessionLocal"]()
+    db.add(User(username="alice", password_hash="x", role="user"))
+    db.commit()
+    db.close()
+
+    monkeypatch.setattr(app_module, "init_db", lambda: None)
+    monkeypatch.setattr(api_module, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(api_module, "storage", isolated_db["storage"])
+
+    # Create a session via append_turn -> auto-derives clean title
+    isolated_db["storage"].append_turn(
+        "alice",
+        "sess_ux_1",
+        "如何优化 Milvus 2.5 混合检索的召回率？",
+        "建议结合原生 BM25 与 Cross-Encoder 精排。",
+    )
+    sessions = isolated_db["storage"].list_session_infos("alice")
+    assert len(sessions) == 1
+    assert "Milvus 2.5" in sessions[0]["title"]
+
+    # Seed one RequestTelemetry row to test /feedback
+    from telemetry import build_telemetry_payload, record_request_telemetry
+
+    tel = build_telemetry_payload(request_id="req_fb_001", kb_id="default", total_latency_ms=120.0)
+    record_request_telemetry(
+        username="alice",
+        session_id="sess_ux_1",
+        query_preview="测试反馈",
+        telemetry=tel,
+    )
+
+    # Stub ingestion service so upload succeeds fast without live Milvus
+    monkeypatch.setattr(
+        api_module.ingestion_service,
+        "enqueue_ingestion",
+        lambda path, fname, **kw: {
+            "job_id": "job_md_1",
+            "status": "queued",
+            "file_hash": "a" * 64,
+            "contextual_enabled": True,
+        },
+    )
+
+    test_app = app_module.create_app()
+    test_app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(username="alice", role="user")
+
+    with TestClient(test_app) as client:
+        # 1. PATCH /sessions/{id} renames session
+        r_ren = client.patch("/sessions/sess_ux_1", json={"title": "Milvus 调优笔记"})
+        assert r_ren.status_code == 200
+        assert r_ren.json()["title"] == "Milvus 调优笔记"
+        r_list = client.get("/sessions")
+        assert r_list.json()["sessions"][0]["title"] == "Milvus 调优笔记"
+
+        # 2. POST /feedback updates telemetry & satisfaction_rate
+        r_fb = client.post("/feedback", json={"request_id": "req_fb_001", "rating": 1, "comment": "很清晰"})
+        assert r_fb.status_code == 200
+        r_m = client.get("/metrics/summary")
+        assert r_m.json()["feedback_up"] == 1
+        assert r_m.json()["satisfaction_rate"] == 1.0
+
+        # 3. Private KB RBAC: Alice CANNOT upload to default KB (403), CAN upload .md to her own private KB (200)
+        r_forbid = client.post(
+            "/documents/upload?kb_id=default",
+            files={"file": ("notes.md", b"# Hello Markdown", "text/markdown")},
+        )
+        assert r_forbid.status_code == 403
+
+        kb = client.post("/kbs", json={"name": "Alice 笔记库"}).json()
+        r_ok = client.post(
+            f"/documents/upload?kb_id={kb['kb_id']}",
+            files={"file": ("notes.md", b"# Hello Markdown\n\nContent.", "text/markdown")},
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.json()["kb_id"] == kb["kb_id"]
+
+    # 4. DocumentLoader cleanly parses Markdown files into L1/L2/L3 chunks
+    md_file = tmp_path / "sample.md"
+    md_file.write_text("# 标题\n\n这是 Markdown 知识库测试正文。", encoding="utf-8")
+    chunks = DocumentLoader().load_document(str(md_file), "sample.md", kb_id="kb_md")
+    assert len(chunks) >= 3
+    assert chunks[0]["file_type"] == "Markdown"
+    assert chunks[0]["kb_id"] == "kb_md"

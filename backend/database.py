@@ -36,9 +36,11 @@ def init_db(target_engine=None) -> None:
     active_engine = target_engine or engine
     Base.metadata.create_all(bind=active_engine)
 
-    # Safe idempotent schema evolution for existing deployments upgrading to P3 Multi-KB
+    # Safe idempotent schema evolution for existing deployments upgrading to P3+
     _ensure_column(active_engine, "parent_chunks", "kb_id", "VARCHAR(64) NOT NULL DEFAULT 'default'")
     _ensure_column(active_engine, "ingestion_jobs", "kb_id", "VARCHAR(64) NOT NULL DEFAULT 'default'")
+    _ensure_column(active_engine, "request_telemetry", "user_rating", "INTEGER")
+    _ensure_column(active_engine, "request_telemetry", "feedback_comment", "VARCHAR(500)")
 
     # Seed the default knowledge base if absent
     session_factory = (

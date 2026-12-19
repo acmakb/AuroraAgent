@@ -125,6 +125,8 @@ class RequestTelemetry(Base):
     total_latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     stage_timings_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     query_preview: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    user_rating: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    feedback_comment: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False, index=True)
 
 

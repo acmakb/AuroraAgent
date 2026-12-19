@@ -182,12 +182,22 @@ class DocumentIngestionService:
         finally:
             db.close()
 
-    def list_jobs(self, limit: int = 20) -> list[dict]:
+    def list_jobs(
+        self,
+        limit: int = 20,
+        *,
+        kb_id: Optional[str] = None,
+        created_by: Optional[str] = None,
+    ) -> list[dict]:
         db = SessionLocal()
         try:
+            q = db.query(IngestionJob)
+            if kb_id:
+                q = q.filter(IngestionJob.kb_id == kb_id)
+            if created_by:
+                q = q.filter(IngestionJob.created_by == created_by)
             rows = (
-                db.query(IngestionJob)
-                .order_by(IngestionJob.created_at.desc())
+                q.order_by(IngestionJob.created_at.desc())
                 .limit(max(1, min(limit, 100)))
                 .all()
             )

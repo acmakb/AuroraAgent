@@ -40,6 +40,8 @@ from schemas import (
     DocumentInfo,
     DocumentListResponse,
     DocumentUploadResponse,
+    FeedbackRequest,
+    FeedbackResponse,
     IngestionJobInfo,
     IngestionJobListResponse,
     KnowledgeBaseCreateRequest,
@@ -56,16 +58,18 @@ from schemas import (
     SessionInfo,
     SessionListResponse,
     SessionMessagesResponse,
+    SessionRenameRequest,
+    SessionRenameResponse,
 )
 from security import resolve_confined_path, sanitize_filename
 from semantic_cache import semantic_cache
-from telemetry import get_metrics_summary
+from telemetry import get_metrics_summary, submit_feedback
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
 UPLOAD_DIR = DATA_DIR / "documents"
 
-ALLOWED_DOCUMENT_EXTENSIONS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
+ALLOWED_DOCUMENT_EXTENSIONS = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".md", ".markdown", ".txt"}
 MAX_DOCUMENT_UPLOAD_BYTES = int(os.getenv("DOCUMENT_UPLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
 _UPLOAD_READ_CHUNK_BYTES = 1024 * 1024
 
@@ -202,6 +206,57 @@ async def list_sessions(current_user: User = Depends(get_current_user)):
         return SessionListResponse(sessions=sessions)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.patch("/sessions/{session_id}", response_model=SessionRenameResponse)
+async def rename_session(
+    session_id: str,
+    request: SessionRenameRequest,
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        try:
+            new_title = storage.rename_session(current_user.username, session_id, request.title)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if new_title is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return SessionRenameResponse(session_id=session_id, title=new_title, message="会话已重命名")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/feedback", response_model=FeedbackResponse)
+async def record_feedback(
+    request: FeedbackRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """记录用户对回复的点赞（+1）或点踩（-1）反馈，用于满意度统计与 Bad-Case 沉淀。"""
+    try:
+        try:
+            updated = await asyncio.to_thread(
+                submit_feedback,
+                request_id=request.request_id,
+                username=current_user.username,
+                rating=request.rating,
+                comment=request.comment or "",
+                is_admin=(current_user.role == "admin"),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="未找到对应的请求记录")
+        return FeedbackResponse(
+            request_id=updated["request_id"],
+            rating=updated["rating"],
+            message="感谢你的反馈",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"反馈保存失败: {exc}") from exc
 
 
 @router.delete("/sessions/{session_id}", response_model=SessionDeleteResponse)
@@ -437,7 +492,7 @@ async def clear_semantic_cache(
 @router.get("/documents", response_model=DocumentListResponse)
 async def list_documents(
     kb_id: str = Query(DEFAULT_KB_ID, description="按知识库 ID 过滤文档"),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         kb = kb_service.assert_kb_access(kb_id, current_user)
@@ -473,7 +528,7 @@ async def upload_document(
     kb_id: str = Query(DEFAULT_KB_ID, description="目标知识库 ID"),
     sync: bool = Query(False, description="是否等待入库任务同步完成；默认异步排队立即返回"),
     contextual: bool | None = Query(None, description="是否启用 Contextual Retrieval 上下文增强"),
-    current_admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         try:
@@ -484,7 +539,7 @@ async def upload_document(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        kb = kb_service.assert_kb_access(kb_id, current_admin, require_write=True)
+        kb = kb_service.assert_kb_access(kb_id, current_user, require_write=True)
         resolved_kb = kb["kb_id"]
         try:
             target_dir = UPLOAD_DIR if resolved_kb == DEFAULT_KB_ID else (UPLOAD_DIR / resolved_kb)
@@ -502,7 +557,7 @@ async def upload_document(
                 filename,
                 kb_id=resolved_kb,
                 file_size=file_size,
-                created_by=current_admin.username,
+                created_by=current_user.username,
                 contextual_enabled=contextual,
             )
             if job.get("status") != "completed":
@@ -530,7 +585,7 @@ async def upload_document(
             filename,
             kb_id=resolved_kb,
             file_size=file_size,
-            created_by=current_admin.username,
+            created_by=current_user.username,
             contextual_enabled=contextual,
         )
         return DocumentUploadResponse(
@@ -552,21 +607,36 @@ async def upload_document(
 @router.get("/documents/jobs", response_model=IngestionJobListResponse)
 async def list_ingestion_jobs(
     limit: int = Query(20, ge=1, le=100),
-    _: User = Depends(require_admin),
+    kb_id: str | None = Query(None, description="可选按知识库 ID 过滤"),
+    current_user: User = Depends(get_current_user),
 ):
     try:
-        jobs = await asyncio.to_thread(ingestion_service.list_jobs, limit)
+        resolved_kb = None
+        if kb_id:
+            kb = kb_service.assert_kb_access(kb_id, current_user)
+            resolved_kb = kb["kb_id"]
+        created_by = None if current_user.role == "admin" else current_user.username
+        jobs = await asyncio.to_thread(
+            ingestion_service.list_jobs,
+            limit,
+            kb_id=resolved_kb,
+            created_by=created_by,
+        )
         return IngestionJobListResponse(jobs=[IngestionJobInfo(**job) for job in jobs])
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"获取入库任务列表失败: {exc}") from exc
 
 
 @router.get("/documents/jobs/{job_id}", response_model=IngestionJobInfo)
-async def get_ingestion_job(job_id: str, _: User = Depends(require_admin)):
+async def get_ingestion_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
         job = await asyncio.to_thread(ingestion_service.get_job, job_id)
         if not job:
             raise HTTPException(status_code=404, detail="入库任务不存在")
+        if current_user.role != "admin" and job.get("created_by") != current_user.username:
+            raise HTTPException(status_code=403, detail="无权查看该入库任务")
         return IngestionJobInfo(**job)
     except HTTPException:
         raise
@@ -578,7 +648,7 @@ async def get_ingestion_job(job_id: str, _: User = Depends(require_admin)):
 async def delete_document(
     filename: str,
     kb_id: str = Query(DEFAULT_KB_ID, description="所属知识库 ID"),
-    current_admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         try:
@@ -586,7 +656,7 @@ async def delete_document(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        kb = kb_service.assert_kb_access(kb_id, current_admin, require_write=True)
+        kb = kb_service.assert_kb_access(kb_id, current_user, require_write=True)
         resolved_kb = kb["kb_id"]
 
         milvus_manager.init_collection()

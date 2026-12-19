@@ -156,8 +156,31 @@ class SessionMessagesResponse(BaseModel):
 
 class SessionInfo(BaseModel):
     session_id: str
+    title: str = ""
     updated_at: str
     message_count: int
+
+
+class SessionRenameRequest(BaseModel):
+    title: str
+
+
+class SessionRenameResponse(BaseModel):
+    session_id: str
+    title: str
+    message: str
+
+
+class FeedbackRequest(BaseModel):
+    request_id: str
+    rating: int  # 1 (thumbs up) or -1 (thumbs down)
+    comment: Optional[str] = ""
+
+
+class FeedbackResponse(BaseModel):
+    request_id: str
+    rating: int
+    message: str
 
 
 class SessionListResponse(BaseModel):
@@ -294,6 +317,9 @@ class MetricsSummaryResponse(BaseModel):
     avg_cache_hit_latency_ms: float
     avg_ttft_ms: float
     avg_groundedness_score: Optional[float] = None
+    feedback_up: int = 0
+    feedback_down: int = 0
+    satisfaction_rate: Optional[float] = None
     total_input_tokens: int
     total_output_tokens: int
     total_tokens: int

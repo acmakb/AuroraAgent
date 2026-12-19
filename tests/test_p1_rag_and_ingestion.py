@@ -385,10 +385,12 @@ def test_async_document_ingestion_queue_and_status_polling(isolated_db, monkeypa
     monkeypatch.setattr(api_module, "ingestion_service", test_service)
     monkeypatch.setattr(ctx_module, "CONTEXTUAL_RETRIEVAL_MODE", "heuristic")
 
+    from auth import get_current_user
+
     test_app = app_module.create_app()
-    test_app.dependency_overrides[require_admin] = lambda: SimpleNamespace(
-        username="admin_tester", role="admin"
-    )
+    admin_stub = SimpleNamespace(username="admin_tester", role="admin")
+    test_app.dependency_overrides[require_admin] = lambda: admin_stub
+    test_app.dependency_overrides[get_current_user] = lambda: admin_stub
 
     try:
         with TestClient(test_app) as client:

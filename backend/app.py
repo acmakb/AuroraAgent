@@ -7,6 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv()
@@ -17,14 +18,15 @@ from security import resolve_cors_config  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # AuroraAgent/
 FRONTEND_DIR = BASE_DIR / "frontend"
+FRONTEND_DIST_DIR = FRONTEND_DIR / "dist"
 
-# Pragmatic CSP for Vue 3 CDN runtime template compiler without allowing unsafe inline <script>.
+# Strict CSP enabled by Vite pre-compiled Vue 3 SFC bundles (zero unsafe-eval, zero unsafe-inline scripts, zero external JS CDNs).
 APP_CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
-    "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; "
-    "img-src 'self' https: data:; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "font-src 'self' data:; "
+    "img-src 'self' https: data: blob:; "
     "connect-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "
@@ -63,7 +65,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=allow_origins,
         allow_credentials=allow_credentials,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Accept"],
     )
 
@@ -81,7 +83,9 @@ def create_app(
         if not path.startswith(("/docs", "/redoc", "/openapi.json")):
             response.headers.setdefault("Content-Security-Policy", APP_CONTENT_SECURITY_POLICY)
 
-        if path == "/" or path.endswith((".html", ".js", ".css")):
+        if path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path == "/" or path.endswith(".html"):
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
@@ -90,8 +94,20 @@ def create_app(
 
     app.include_router(api_module.router)
 
-    if FRONTEND_DIR.exists():
-        app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="static")
+    if FRONTEND_DIST_DIR.is_dir():
+        app.mount("/", StaticFiles(directory=str(FRONTEND_DIST_DIR), html=True), name="static")
+    else:
+        @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+        async def _frontend_build_hint():
+            return HTMLResponse(
+                "<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
+                "<title>AuroraAgent</title><body style='font-family:system-ui;padding:40px'>"
+                "<h2>AuroraAgent 前端尚未构建</h2>"
+                "<p>请在项目根目录执行以下命令编译前端静态资源后刷新页面：</p>"
+                "<pre>cd frontend &amp;&amp; npm install &amp;&amp; npm run build</pre>"
+                "<p>或使用开发热重载模式：<code>cd frontend &amp;&amp; npm run dev</code></p>"
+                "</body></html>"
+            )
 
     return app
 

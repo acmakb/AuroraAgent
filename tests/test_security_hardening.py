@@ -185,7 +185,7 @@ class TestApiSecurityAndHeaders:
     ):
         import api as api_module
         import app as app_module
-        from auth import require_admin
+        from auth import get_current_user, require_admin
 
         monkeypatch.setattr(app_module, "init_db", lambda: None)
         monkeypatch.setattr(api_module, "UPLOAD_DIR", tmp_path)
@@ -195,9 +195,9 @@ class TestApiSecurityAndHeaders:
             cors_origins_raw="http://localhost:8000",
             cors_allow_credentials_raw="false",
         )
-        test_app.dependency_overrides[require_admin] = lambda: SimpleNamespace(
-            username="admin_tester", role="admin"
-        )
+        admin_stub = SimpleNamespace(username="admin_tester", role="admin")
+        test_app.dependency_overrides[require_admin] = lambda: admin_stub
+        test_app.dependency_overrides[get_current_user] = lambda: admin_stub
 
         # Mock Milvus/storage dependencies for delete validation
         deleted_filenames = []
@@ -223,7 +223,7 @@ class TestApiSecurityAndHeaders:
             assert resp_ok.headers.get("access-control-allow-origin") == "http://localhost:8000"
             assert resp_ok.headers.get("access-control-allow-credentials") != "true"
 
-            # 3. Security headers & CSP (no unsafe-inline in script-src)
+            # 3. Strict Security headers & CSP (neither unsafe-inline nor unsafe-eval in script-src!)
             assert resp_ok.headers.get("x-content-type-options") == "nosniff"
             assert resp_ok.headers.get("x-frame-options") == "DENY"
             assert resp_ok.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
@@ -232,6 +232,7 @@ class TestApiSecurityAndHeaders:
             assert "frame-ancestors 'none'" in csp
             script_src = [d for d in csp.split(";") if "script-src" in d][0]
             assert "'unsafe-inline'" not in script_src
+            assert "'unsafe-eval'" not in script_src
 
             # 4. Swagger docs route remains unblocked
             resp_docs = client.get("/docs")
@@ -282,24 +283,27 @@ class TestApiSecurityAndHeaders:
 
 
 def test_frontend_xss_sanitization_and_no_legacy_branding():
-    """Verify frontend loads DOMPurify, enforces fail-closed fallback, and contains zero legacy branding."""
+    """Verify Vite Vue 3 frontend uses bundled DOMPurify, strict KaTeX trust:false, and zero legacy branding."""
     root = Path(__file__).resolve().parent.parent
-    index_html = (root / "frontend" / "index.html").read_text(encoding="utf-8")
-    script_js = (root / "frontend" / "script.js").read_text(encoding="utf-8")
+    pkg_json = (root / "frontend" / "package.json").read_text(encoding="utf-8")
+    msg_item_vue = (root / "frontend" / "src" / "components" / "ChatMessageItem.vue").read_text(encoding="utf-8")
+    markdown_ts = (root / "frontend" / "src" / "utils" / "markdown.ts").read_text(encoding="utf-8")
     agent_py = (root / "backend" / "agent.py").read_text(encoding="utf-8")
     multi_agent_py = (root / "backend" / "multi_agent.py").read_text(encoding="utf-8")
 
-    # DOMPurify script present and user messages no longer use v-html
-    assert "dompurify" in index_html.lower()
-    assert 'v-else-if="msg.isUser"' in index_html
-    assert "v-html=\"msg.isUser" not in index_html
+    # DOMPurify bundled via npm (no CDN) and user messages never rendered via v-html
+    assert '"dompurify"' in pkg_json.lower()
+    assert 'v-if="message.isUser"' in msg_item_vue
+    user_block = msg_item_vue.split('v-if="message.isUser"')[1].split("<!-- ASSISTANT MESSAGE -->")[0]
+    assert "v-html=" not in user_block
 
-    # Hardened sanitizer config + fail-closed fallback present
-    assert "DOMPurify.sanitize" in script_js
-    assert "FORBID_TAGS" in script_js
-    assert "FORBID_ATTR" in script_js
-    assert "noopener noreferrer nofollow" in script_js
-    assert "escapeHtml(raw)" in script_js
+    # Hardened sanitizer config + KaTeX trust:false + fail-closed fallback present
+    assert "DOMPurify.sanitize" in markdown_ts
+    assert "FORBID_TAGS" in markdown_ts
+    assert "FORBID_ATTR" in markdown_ts
+    assert "noopener noreferrer nofollow" in markdown_ts
+    assert "escapeHtml(raw)" in markdown_ts
+    assert "trust: false" in markdown_ts
 
     # Legacy cat bot branding is completely gone
     assert "cute cat" not in agent_py.lower()

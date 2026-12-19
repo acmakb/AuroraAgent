@@ -40,6 +40,28 @@ MAX_UNSUMMARIZED_MESSAGES = int(os.getenv("MAX_UNSUMMARIZED_MESSAGES", "50"))
 SUMMARY_BATCH_SIZE = int(os.getenv("SUMMARY_BATCH_SIZE", "40"))
 
 
+def _derive_session_title(human_content: str, fallback: str = "新对话") -> str:
+    """Derive a clean, concise session title from the first user turn."""
+    raw = str(human_content or "")
+    # Strip internal attachment metadata blocks before deriving title
+    import re
+
+    cleaned = re.sub(
+        r"\[ATTACHMENTS_META\][\s\S]*?\[ATTACHMENTS_META_END\]",
+        "",
+        raw,
+    )
+    cleaned = re.sub(
+        r"\[ATTACHMENT_CONTENT_BEGIN:[^\]]*\][\s\S]*?\[ATTACHMENT_CONTENT_END:[^\]]*\]",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned or cleaned == "(已发送附件)":
+        return fallback
+    return cleaned[:36] + ("..." if len(cleaned) > 36 else "")
+
+
 def _utcnow_naive() -> datetime:
     """Return naive UTC datetime compatible with existing PostgreSQL DateTime columns."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -160,6 +182,10 @@ class ConversationStorage:
             )
             db.add(human_row)
             db.add(ai_row)
+            meta = dict(session.metadata_json or {})
+            if not (meta.get("title") or "").strip():
+                meta["title"] = _derive_session_title(human_content, fallback=session_id)
+                session.metadata_json = meta
             session.updated_at = a_ts
             db.commit()
 
@@ -318,18 +344,20 @@ class ConversationStorage:
                 db.query(
                     ChatSession.session_id,
                     ChatSession.updated_at,
+                    ChatSession.metadata_json,
                     func.count(ChatMessage.id).label("message_count"),
                 )
                 .join(User, ChatSession.user_id == User.id)
                 .outerjoin(ChatMessage, ChatMessage.session_ref_id == ChatSession.id)
                 .filter(User.username == user_id)
-                .group_by(ChatSession.id, ChatSession.session_id, ChatSession.updated_at)
+                .group_by(ChatSession.id)
                 .order_by(ChatSession.updated_at.desc())
                 .all()
             )
             result = [
                 {
                     "session_id": row.session_id,
+                    "title": ((row.metadata_json or {}).get("title") or "").strip() or row.session_id,
                     "updated_at": row.updated_at.isoformat(),
                     "message_count": int(row.message_count or 0),
                 }
@@ -366,6 +394,32 @@ class ConversationStorage:
             ]
             cache.set_json(self._messages_cache_key(user_id, session_id), result)
             return result
+        finally:
+            db.close()
+
+    def rename_session(self, user_id: str, session_id: str, title: str) -> Optional[str]:
+        """重命名指定用户的会话标题。"""
+        clean_title = (title or "").strip()[:80]
+        if not clean_title:
+            raise ValueError("会话标题不能为空")
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.username == user_id).first()
+            if not user:
+                return None
+            session = (
+                db.query(ChatSession)
+                .filter(ChatSession.user_id == user.id, ChatSession.session_id == session_id)
+                .first()
+            )
+            if not session:
+                return None
+            meta = dict(session.metadata_json or {})
+            meta["title"] = clean_title
+            session.metadata_json = meta
+            db.commit()
+            self._invalidate_session_caches(user_id, session_id)
+            return clean_title
         finally:
             db.close()
 

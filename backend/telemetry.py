@@ -137,6 +137,37 @@ def record_request_telemetry(
         db.close()
 
 
+def submit_feedback(
+    *,
+    request_id: str,
+    username: str,
+    rating: int,
+    comment: str = "",
+    is_admin: bool = False,
+) -> Optional[dict[str, Any]]:
+    """Record thumbs-up (+1) or thumbs-down (-1) user feedback onto RequestTelemetry."""
+    if rating not in (-1, 1):
+        raise ValueError("rating 必须为 1（赞）或 -1（踩）")
+    db = database_module.SessionLocal()
+    try:
+        q = db.query(RequestTelemetry).filter(RequestTelemetry.request_id == request_id)
+        if not is_admin:
+            q = q.filter(RequestTelemetry.username == username)
+        row = q.first()
+        if row is None:
+            return None
+        row.user_rating = int(rating)
+        row.feedback_comment = (comment or "").strip()[:500] or None
+        db.commit()
+        return {
+            "request_id": row.request_id,
+            "rating": int(row.user_rating),
+            "comment": row.feedback_comment or "",
+        }
+    finally:
+        db.close()
+
+
 def get_metrics_summary(
     *,
     username: Optional[str] = None,
@@ -164,6 +195,10 @@ def get_metrics_summary(
     hit_latencies = [float(r.total_latency_ms) for r in rows if r.cache_hit and r.total_latency_ms is not None]
     ttfts = [float(r.ttft_ms) for r in rows if r.ttft_ms is not None]
     scores = [float(r.groundedness_score) for r in rows if r.groundedness_score is not None]
+    feedback_up = sum(1 for r in rows if r.user_rating == 1)
+    feedback_down = sum(1 for r in rows if r.user_rating == -1)
+    total_feedback = feedback_up + feedback_down
+    satisfaction_rate = round(feedback_up / total_feedback, 4) if total_feedback > 0 else None
 
     route_counts = dict(Counter(r.route or "unknown" for r in rows))
     kb_counts = dict(Counter(r.kb_id or "default" for r in rows))
@@ -193,6 +228,8 @@ def get_metrics_summary(
             "total_latency_ms": round(float(r.total_latency_ms or 0.0), 2),
             "stage_timings_ms": r.stage_timings_json or {},
             "query_preview": r.query_preview or "",
+            "user_rating": r.user_rating,
+            "feedback_comment": r.feedback_comment,
             "created_at": r.created_at.isoformat() if r.created_at else "",
         }
         for r in rows[: max(1, min(limit_recent, 100))]
@@ -212,6 +249,9 @@ def get_metrics_summary(
         "avg_cache_hit_latency_ms": round(sum(hit_latencies) / len(hit_latencies), 2) if hit_latencies else 0.0,
         "avg_ttft_ms": round(sum(ttfts) / len(ttfts), 2) if ttfts else 0.0,
         "avg_groundedness_score": round(sum(scores) / len(scores), 4) if scores else None,
+        "feedback_up": feedback_up,
+        "feedback_down": feedback_down,
+        "satisfaction_rate": satisfaction_rate,
         "total_input_tokens": total_input_tokens,
         "total_output_tokens": total_output_tokens,
         "total_tokens": total_tokens,

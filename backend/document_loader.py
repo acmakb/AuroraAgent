@@ -144,11 +144,21 @@ class DocumentLoader:
         elif file_lower.endswith((".xlsx", ".xls")):
             doc_type = "Excel"
             loader = UnstructuredExcelLoader(file_path)
+        elif file_lower.endswith((".md", ".markdown", ".txt")):
+            doc_type = "Markdown" if file_lower.endswith((".md", ".markdown")) else "Text"
+            loader = None
         else:
             raise ValueError(f"不支持的文件类型: {filename}")
 
         try:
-            raw_docs = loader.load()
+            if loader is None:
+                from langchain_core.documents import Document as LCDocument
+
+                with open(file_path, "r", encoding="utf-8", errors="replace") as fh:
+                    raw_text = fh.read()
+                raw_docs = [LCDocument(page_content=raw_text, metadata={"page": 0})]
+            else:
+                raw_docs = loader.load()
             documents = []
             page_global_chunk_idx = 0
             for doc in raw_docs:
