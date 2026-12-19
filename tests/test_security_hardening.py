@@ -285,6 +285,7 @@ def test_frontend_xss_sanitization_and_no_legacy_branding():
     index_html = (root / "frontend" / "index.html").read_text(encoding="utf-8")
     script_js = (root / "frontend" / "script.js").read_text(encoding="utf-8")
     agent_py = (root / "backend" / "agent.py").read_text(encoding="utf-8")
+    multi_agent_py = (root / "backend" / "multi_agent.py").read_text(encoding="utf-8")
 
     # DOMPurify script present and user messages no longer use v-html
     assert "dompurify" in index_html.lower()
@@ -300,4 +301,5 @@ def test_frontend_xss_sanitization_and_no_legacy_branding():
 
     # Legacy cat bot branding is completely gone
     assert "cute cat" not in agent_py.lower()
-    assert "You are Aurora" in agent_py
+    assert "cute cat" not in multi_agent_py.lower()
+    assert "You are Aurora" in multi_agent_py

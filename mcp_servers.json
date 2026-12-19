@@ -1,0 +1,13 @@
+{
+  "servers": [
+    {
+      "name": "aurora-tools",
+      "description": "AuroraAgent built-in MCP 2.4 tool server (web search, news, webpage reader, weather, knowledge base)",
+      "transport": "stdio",
+      "command": "${PYTHON_EXECUTABLE}",
+      "args": ["backend/mcp_tools_server.py"],
+      "enabled": true,
+      "timeout_seconds": 35
+    }
+  ]
+}

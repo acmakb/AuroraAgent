@@ -29,6 +29,41 @@ class CurrentUserResponse(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = "default_session"
+    require_approval: Optional[bool] = False
+
+
+class ChatResumeRequest(BaseModel):
+    session_id: str
+    approved: bool = True
+    note: Optional[str] = ""
+
+
+class CitationSource(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    source_type: str
+    title: str
+    filename: Optional[str] = ""
+    page_number: Optional[str | int] = None
+    url: Optional[str] = ""
+    excerpt: Optional[str] = ""
+    context_prefix: Optional[str] = ""
+    rerank_score: Optional[float] = None
+    rrf_rank: Optional[int] = None
+    chunk_id: Optional[str] = ""
+    merged_from_children: Optional[bool] = None
+
+
+class CitationVerification(BaseModel):
+    supported: bool
+    groundedness_score: float
+    cited_indices: List[int] = []
+    invalid_citations: List[int] = []
+    citation_count: int = 0
+    total_sources: int = 0
+    unsupported_claims: List[str] = []
+    verdict: str = ""
 
 
 class RetrievedChunk(BaseModel):
@@ -82,11 +117,23 @@ class RagTrace(BaseModel):
     retrieved_chunks: Optional[List[RetrievedChunk]] = None
     initial_retrieved_chunks: Optional[List[RetrievedChunk]] = None
     expanded_retrieved_chunks: Optional[List[RetrievedChunk]] = None
+    agent_architecture: Optional[str] = None
+    route: Optional[str] = None
+    route_reason: Optional[str] = None
+    mcp_used: Optional[bool] = None
+    mcp_server: Optional[str] = None
+    mcp_tool: Optional[str] = None
+    mcp_latency_ms: Optional[float] = None
+    hitl_triggered: Optional[bool] = None
+    hitl_approved: Optional[bool] = None
+    citations: Optional[List[CitationSource]] = None
+    verification: Optional[CitationVerification] = None
 
 
 class ChatResponse(BaseModel):
     response: str
     rag_trace: Optional[RagTrace] = None
+    hitl_interrupt: Optional[dict] = None
 
 
 class MessageInfo(BaseModel):
@@ -162,3 +209,27 @@ class DocumentDeleteResponse(BaseModel):
     filename: str
     chunks_deleted: int
     message: str
+
+
+class MCPToolSummary(BaseModel):
+    name: str
+    description: str
+    input_schema: dict = {}
+
+
+class MCPServerStatus(BaseModel):
+    name: str
+    description: str = ""
+    transport: str = "stdio"
+    enabled: bool = True
+    status: str
+    latency_ms: Optional[float] = None
+    tool_count: int = 0
+    tools: List[MCPToolSummary] = []
+    resources: List[dict] = []
+    error: Optional[str] = None
+
+
+class MCPServerListResponse(BaseModel):
+    enabled: bool
+    servers: List[MCPServerStatus]

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from agent import chat_with_agent, chat_with_agent_stream, storage
+from agent import chat_with_agent, chat_with_agent_stream, resume_agent_stream, storage
 from auth import (
     authenticate_user,
     create_access_token,
@@ -23,6 +23,7 @@ from chat_attachments import prepare_chat_attachments
 from document_loader import DocumentLoader
 from embedding import embedding_service
 from ingestion import DocumentIngestionService
+from mcp_gateway import MCP_ENABLED, mcp_gateway
 from milvus_client import MilvusManager
 from milvus_writer import MilvusWriter
 from models import User
@@ -31,6 +32,7 @@ from schemas import (
     AuthResponse,
     ChatRequest,
     ChatResponse,
+    ChatResumeRequest,
     CurrentUserResponse,
     DocumentDeleteResponse,
     DocumentInfo,
@@ -39,6 +41,8 @@ from schemas import (
     IngestionJobInfo,
     IngestionJobListResponse,
     LoginRequest,
+    MCPServerListResponse,
+    MCPServerStatus,
     MessageInfo,
     RegisterRequest,
     SessionDeleteResponse,
@@ -201,7 +205,14 @@ async def delete_session(session_id: str, current_user: User = Depends(get_curre
 async def chat_endpoint(request: ChatRequest, current_user: User = Depends(get_current_user)):
     try:
         session_id = request.session_id or "default_session"
-        resp = await asyncio.to_thread(chat_with_agent, request.message, current_user.username, session_id)
+        resp = await asyncio.to_thread(
+            chat_with_agent,
+            request.message,
+            current_user.username,
+            session_id,
+            None,
+            bool(request.require_approval),
+        )
         if isinstance(resp, dict):
             return ChatResponse(**resp)
         return ChatResponse(response=resp)
@@ -230,6 +241,7 @@ async def chat_stream_endpoint(
     current_user: User = Depends(get_current_user),
     message: str | None = Form(None),
     session_id: str | None = Form(None),
+    require_approval: bool = Form(False),
     files: list[UploadFile] | None = File(None),
 ):
     content_type = (http_request.headers.get("content-type") or "").lower()
@@ -239,6 +251,7 @@ async def chat_stream_endpoint(
         payload = await http_request.json()
         message = (payload.get("message") or "").strip()
         session_id = payload.get("session_id") or "default_session"
+        require_approval = bool(payload.get("require_approval", False))
     else:
         message = (message or "").strip()
         session_id = session_id or "default_session"
@@ -254,11 +267,12 @@ async def chat_stream_endpoint(
                 current_user.username,
                 session_id,
                 attachments,
+                require_approval=require_approval,
             ):
                 yield chunk
         except Exception as exc:
             error_data = {"type": "error", "content": str(exc)}
-            yield f"data: {json.dumps(error_data)}\n\n"
+            yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -269,6 +283,56 @@ async def chat_stream_endpoint(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post("/chat/resume")
+async def chat_resume_endpoint(
+    request: ChatResumeRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """从 PostgreSQL Checkpoint 恢复当前用户的 HITL 中断任务（严格按登录用户隔离 thread_id）。"""
+    session_id = (request.session_id or "").strip()
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id 不能为空")
+
+    async def event_generator():
+        try:
+            async for chunk in resume_agent_stream(
+                current_user.username,
+                session_id,
+                approved=bool(request.approved),
+                note=request.note or "",
+            ):
+                yield chunk
+        except Exception as exc:
+            error_data = {"type": "error", "content": str(exc)}
+            yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/mcp/servers", response_model=MCPServerListResponse)
+async def list_mcp_servers(
+    refresh: bool = Query(False, description="是否重新连接 MCP Server 刷新工具与资源列表"),
+    _: User = Depends(get_current_user),
+):
+    """查询动态发现的 Model Context Protocol (MCP 2.4+) 服务端及工具 Schema。"""
+    try:
+        servers = await mcp_gateway.alist_servers(force_refresh=refresh)
+        return MCPServerListResponse(
+            enabled=MCP_ENABLED,
+            servers=[MCPServerStatus(**item) for item in servers],
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"MCP 服务发现失败: {exc}") from exc
 
 
 @router.get("/documents", response_model=DocumentListResponse)

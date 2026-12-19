@@ -1627,3 +1627,183 @@ textarea {
     background: rgba(239, 68, 68, 0.14);
     color: #b91c1c;
 }
+
+/* P2: Clickable Inline Citations, Self-RAG Verification Badge & HITL Approval Card */
+.hitl-toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.08);
+    color: #1e40af;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+.cite-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 2px;
+    padding: 0 5px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.45;
+    border: 1px solid rgba(37, 99, 235, 0.35);
+    border-radius: 6px;
+    background: rgba(37, 99, 235, 0.1);
+    color: #1d4ed8;
+    cursor: pointer;
+    vertical-align: super;
+    transition: all 0.18s ease;
+}
+
+.cite-badge:hover {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.verification-pill {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.verification-pill.verified-ok {
+    background: rgba(16, 185, 129, 0.12);
+    color: #065f46;
+    border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.verification-pill.verified-warn {
+    background: rgba(245, 158, 11, 0.14);
+    color: #92400e;
+    border: 1px solid rgba(245, 158, 11, 0.32);
+}
+
+.verification-pill small {
+    font-weight: 400;
+    opacity: 0.9;
+}
+
+.citations-panel {
+    margin-top: 8px;
+    width: 100%;
+}
+
+.citations-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.citation-card {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    transition: box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.citation-card.citation-highlighted {
+    border-color: #2563eb;
+    background: #eff6ff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+.citation-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.cite-index-tag {
+    color: #1d4ed8;
+    font-weight: 700;
+}
+
+.cite-type-tag {
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    background: rgba(37, 99, 235, 0.1);
+    color: #1e40af;
+}
+
+.cite-title-link {
+    color: #2563eb;
+    text-decoration: underline;
+}
+
+.citation-prefix {
+    font-size: 0.78rem;
+    color: #475569;
+    margin-bottom: 4px;
+    padding-left: 8px;
+    border-left: 2px solid #93c5fd;
+}
+
+.citation-excerpt {
+    font-size: 0.82rem;
+    color: #334155;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.hitl-approval-card {
+    margin-top: 8px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    color: #78350f;
+    max-width: 560px;
+}
+
+.hitl-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 0.92rem;
+}
+
+.hitl-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    background: rgba(245, 158, 11, 0.2);
+    color: #92400e;
+}
+
+.hitl-card-summary {
+    font-size: 0.88rem;
+    margin-bottom: 6px;
+    line-height: 1.5;
+}
+
+.hitl-card-meta {
+    font-size: 0.8rem;
+    margin-bottom: 4px;
+    word-break: break-all;
+}
+
+.hitl-card-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+}

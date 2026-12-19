@@ -15,14 +15,20 @@ AuroraAgent 是一个基于 **FastAPI + Vue 3 + LangChain / LangGraph + Milvus +
 - **异步文档入库流水线（`IngestionJob`）**：管理员上传文档即时落盘并入队后台线程池执行（SHA-256 校验、按文件名并发加锁、解析/增强/索引全阶段进度追踪），前端实时轮询进度条，零阻塞 FastAPI 事件循环。
 - **相关性门控与自适应查询重写**：基于 LangGraph 状态图，初次召回后由 `grade_documents` 节点做结构化相关性评估，未通过时自动路由 `step_back` / `hyde` / `complex` 策略重写查询并二次召回。
 
-### 2. 多工具调用与动态附件上下文工程（Context Engineering）
-- **内置 5 个 Agent Tools**（`backend/tools.py`）：
-  - `search_knowledge_base`：本地知识库混合检索、Auto-merging 与 Cross-Encoder 重排
-  - `search_web`：基于 Tavily 的联网搜索
-  - `get_latest_news`：基于 NewsAPI 的最新新闻头条检索
-  - `read_webpage`：基于 Firecrawl 的网页正文清洗与阅读（内置公网 URL SSRF 防护）
-  - `get_current_weather`：基于高德天气 API 的实时天气与预报查询
-- **聊天多附件与多轮动态上下文裁剪**（`backend/chat_attachments.py`）：首轮完整提取多份文本、代码、PDF、Word、Excel 附件内容；后续多轮对话自动对历史大附件执行**基于当前提问的按需摘录与无关压缩**，在保留完整数据库历史的同时大幅降低多轮 Token 膨胀与推理延迟。
+### 2. 显式 LangGraph Multi-Agent 状态机 + Model Context Protocol（MCP 2.4）+ HITL
+- **Supervisor 意图路由 + 专家节点编排**（`backend/multi_agent.py`）：替代黑盒单 ReAct Agent，构建显式可观测有向图：
+  - `intent_router`（启发式快速路由 + 结构化 LLM 路由）→ 按意图精准分发至 `knowledge_expert`（RAG 2.0 子图）、`web_research_expert`（MCP 联网/新闻/网页深研）、`weather_expert`、`attachment_analyst` 或 `direct_chat` → `synthesize`（流式合成并输出 `[1][2]` 内联引用）→ `citation_verifier`（Self-RAG 核验）。
+- **Model Context Protocol（MCP 2.4+）工具服务化**：
+  - 独立 [mcp_tools_server.py](backend/mcp_tools_server.py) 基于官方 `mcp 2.4` `MCPServer` 暴露 `web_search`、`latest_news`、`read_webpage`、`get_weather`、`kb_search` 工具与 `aurora://kb/stats` 资源（支持被本系统及 Claude Desktop / Cursor 等任意 MCP Host 接入）。
+  - [mcp_gateway.py](backend/mcp_gateway.py) 读取 [mcp_servers.json](mcp_servers.json) 动态发现 MCP Server 能力并通过标准 `stdio` JSON-RPC 调用，前端管理面板与 `GET /mcp/servers` 支持实时探测与热插拔扩展。
+- **PostgreSQL 持久化 Checkpoint + Human-in-the-Loop（HITL）**：
+  - [checkpointer.py](backend/checkpointer.py) 实现基于 SQLAlchemy/PostgreSQL 的 `BaseCheckpointSaver`（持久化 `langgraph_checkpoints` / `blobs` / `writes` 三表）。
+  - 外部网页抓取或用户开启前端「人工审批门控」时自动通过 LangGraph `interrupt()` 暂停并落盘状态，用户点击批准/拒绝后经 `POST /chat/resume`（`Command(resume=...)`）断点续传，跨服务重启不丢上下文。
+- **Self-RAG 引用核验 & 可点击 `[1][2]` 原文溯源高亮**：
+  - 后端先执行忽略代码块的确定性引用边界审计，再由 Self-RAG 核验节点评估忠实度分数（`groundedness_score`）；前端经 DOMPurify 清洗后通过安全 DOM 遍历将 `[1][2]` 渲染为可点击角标，点击直接高亮滚动定位对应知识库页码原文或网页来源。
+
+### 3. 多轮附件动态上下文工程（Context Engineering）
+- **聊天多附件与动态上下文裁剪**（`backend/chat_attachments.py`）：首轮完整提取多份文本、代码、PDF、Word、Excel 附件并纳入编号引用来源；后续多轮对话自动对历史大附件执行**基于当前提问的按需摘录与无关压缩**，在保留完整数据库历史的同时大幅降低多轮 Token 膨胀与推理延迟。
 
 ### 3. 流式交互与全链路可观测性
 - **SSE 流式输出与即时中断**：基于 `agent.astream(stream_mode="messages")` + `StreamingResponse` 逐 token 推送，配合前端 `AbortController` 与后端 `agent_task.cancel()` 随时终止生成。
@@ -42,8 +48,12 @@ AuroraAgent/
 ├── backend/
 │   ├── app.py                 # FastAPI 入口、lifespan、CORS 与安全响应头、静态资源挂载
 │   ├── api.py                 # 认证、聊天/流式聊天、会话管理、文档安全上传与管理接口
-│   ├── agent.py               # Agent 初始化、ContextVar 流式调度、增量会话存储与无损滚动摘要
-│   ├── tools.py               # 5 个 Agent Tools 与请求级隔离 TurnExecutionContext
+│   ├── agent.py               # Multi-Agent 调度入口、ContextVar 流式隔离、HITL 恢复与增量存储
+│   ├── multi_agent.py         # 显式 LangGraph Multi-Agent 状态机、HITL 门控与 Self-RAG 引用核验
+│   ├── checkpointer.py        # PostgreSQL / SQLAlchemy LangGraph 持久化 Checkpointer
+│   ├── mcp_tools_server.py    # 独立 MCP 2.4+ 工具与资源服务端（stdio / streamable-http）
+│   ├── mcp_gateway.py         # 配置化 MCP 2.4+ Client 网关（动态发现与 JSON-RPC 调用）
+│   ├── tools.py               # 请求级隔离 TurnExecutionContext 与兼容工具集
 │   ├── security.py            # 文件名清洗、路径边界、CORS 策略、SSRF 与安全过滤工具
 │   ├── chat_attachments.py    # 聊天附件校验、文本抽取与上下文拼装
 │   ├── contextual_enrichment.py # Anthropic Contextual Retrieval 上下文前缀增强（LLM / 启发式）
@@ -71,7 +81,8 @@ AuroraAgent/
 │   └── reports/               # 生成的量化消融报告（Markdown + JSON）
 ├── scripts/
 │   └── rebuild_knowledge_base.py # 一键重建 Milvus 2.5 原生中文 BM25 集合并无损重灌文档
-├── tests/                     # P0 + P1 并发隔离、增量持久化、安全加固、RAG 管道 60 项回归测试
+├── mcp_servers.json           # MCP 2.4+ 外部与内置工具服务注册表
+├── tests/                     # P0 + P1 + P2 并发、安全、RAG 2.0、MCP、HITL 66 项回归测试
 ├── docker-compose.yml         # PostgreSQL / Redis / Milvus / etcd / MinIO / Attu 编排
 ├── test_langsmith_eval.py     # LangSmith 评测脚本
 ├── pyproject.toml             # Python 依赖配置
@@ -179,7 +190,8 @@ uv run python eval/run_ablation.py --compare-contextual --with-llm-judge
 | 模块 | 方法与路径 | 说明 |
 | :--- | :--- | :--- |
 | 认证 | `POST /auth/register`、`POST /auth/login`、`GET /auth/me` | 注册、登录（JWT）、当前用户信息 |
-| 对话 | `POST /chat`、`POST /chat/stream` | 普通对话 / 流式 SSE 对话（支持 JSON 与多附件表单） |
+| 对话 | `POST /chat`、`POST /chat/stream`、`POST /chat/resume` | 普通/流式对话（支持 JSON/多附件/审批开关）、HITL 断点续传恢复 |
+| MCP 生态 | `GET /mcp/servers` | 动态发现并探测 MCP 2.4+ 服务端工具与资源 Schema |
 | 会话 | `GET /sessions`、`GET /sessions/{session_id}`、`DELETE /sessions/{session_id}` | 用户隔离的历史会话管理 |
 | 知识库（管理员） | `GET /documents`、`POST /documents/upload`、`GET /documents/jobs`、`GET /documents/jobs/{job_id}`、`DELETE /documents/{filename}` | 文档列表、异步/同步分块入库、任务进度轮询、安全删除 |
 
@@ -189,5 +201,5 @@ uv run python eval/run_ablation.py --compare-contextual --with-llm-judge
 
 - [x] **P0 并发、数据一致性与安全治理**：完成 `ContextVar` 请求级隔离消除多用户串流、增量消息持久化与无损滚动摘要、单条聚合 SQL 消除 N+1、Milvus 参数化过滤防注入、上传路径边界校验与限流、SSRF/CORS/CSP 加固、前端 DOMPurify 防 XSS 及 53 项回归测试。
 - [x] **P1 RAG 2.0 深度架构 + 上下文工程 + 量化消融评测**：完成 Milvus 2.5 原生中文 BM25 全文检索、Anthropic Contextual Retrieval、Auto-merging → Rerank 管道修复与多引擎精排（Jina / 本地 Cross-Encoder）、异步文档入库队列与进度条、多轮附件动态上下文裁剪及 18 题真实消融评测闭环（Hit@1 66.7% → 88.9%，MRR@5 0.7917 → 0.9167）。
-- [ ] **P2 前沿 Agent 架构演进**：接入 Model Context Protocol（MCP）工具服务化，将黑盒单 Agent 升级为显式 LangGraph Multi-Agent 状态机（意图路由、专业子图、Self-RAG 引用核验 `[1][2]` 可点击高亮溯源、PostgreSQL Checkpoint 断点续传与 HITL 人工审批）。
+- [x] **P2 前沿 Agent 架构演进**：接入官方 Model Context Protocol（MCP 2.4+）工具服务化与动态网关、升级为显式 LangGraph Multi-Agent 状态机（意图路由 + 专业节点 + Self-RAG 引用核验）、PostgreSQL 持久化 Checkpoint 断点续传与 HITL 人工审批恢复、前端可点击 `[1][2]` 原文溯源高亮及 66 项全链路测试。
 - [ ] **P3 生产级性能优化与企业特性**：Redis 语义缓存（Semantic Cache）、全链路节点耗时与 Token 成本可观测面板、多知识库（Multi-KB）租户隔离。

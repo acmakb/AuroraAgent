@@ -172,6 +172,37 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="documents-section mcp-section">
+                    <h3><i class="fas fa-plug"></i> MCP 工具服务生态（Model Context Protocol 2.4）</h3>
+                    <button @click="loadMcpServers(true)" class="btn-secondary" :disabled="mcpLoading">
+                        <i class="fas fa-sync"></i> {{ mcpLoading ? '探测中...' : '刷新 MCP 服务' }}
+                    </button>
+                    <div v-if="mcpServers.length === 0 && !mcpLoading" class="empty-documents">
+                        <p>暂无已发现的 MCP 服务</p>
+                    </div>
+                    <div v-else class="documents-list">
+                        <div v-for="srv in mcpServers" :key="srv.name" class="document-item mcp-server-item">
+                            <div class="document-info">
+                                <div class="document-details">
+                                    <div class="document-name">
+                                        {{ srv.name }}
+                                        <span :class="['job-status-badge', srv.status === 'connected' ? 'status-completed' : 'status-failed']">
+                                            {{ srv.status }} · {{ srv.transport }}
+                                        </span>
+                                        <small v-if="srv.latency_ms" style="margin-left:6px;color:#64748b;">{{ srv.latency_ms }}ms</small>
+                                    </div>
+                                    <div class="document-meta">
+                                        <span>{{ srv.description }}</span>
+                                        <span v-if="srv.tools && srv.tools.length">工具 ({{ srv.tools.length }}): {{ srv.tools.map(t => t.name).join(', ') }}</span>
+                                        <span v-if="srv.resources && srv.resources.length">资源: {{ srv.resources.map(r => r.uri).join(', ') }}</span>
+                                        <span v-if="srv.error" style="color:#b91c1c;">错误: {{ srv.error }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- History Sidebar -->
@@ -220,7 +251,10 @@
                         <span>极光在线中...</span>
                     </div>
                     <div class="header-actions">
-                        <button class="icon-btn" title="更多"><i class="fas fa-ellipsis-h"></i></button>
+                        <label class="hitl-toggle-pill" title="开启后外部联网工具调用将暂停等待您审批确认（LangGraph HITL）">
+                            <input type="checkbox" v-model="requireHitlApproval" />
+                            <span><i class="fas fa-shield-halved"></i> 人工审批门控</span>
+                        </label>
                     </div>
                 </header>
 
@@ -253,9 +287,69 @@
                             </div>
                         </div>
                     </div>
-                    <!-- 正常回复内容（用户消息纯文本插值，助手 Markdown 经 DOMPurify 严格清洗） -->
+                    <!-- 正常回复内容（用户消息纯文本插值，助手 Markdown 经 DOMPurify 清洗 + 安全可点击 [1][2] 引用） -->
                     <div v-else-if="msg.isUser" class="message-content">{{ msg.text || (msg.attachments && msg.attachments.length ? '已发送附件' : '') }}</div>
-                    <div v-else class="message-content" v-html="parseMarkdown(msg.text)"></div>
+                    <div v-else-if="msg.text" class="message-content" @click="handleMessageClick($event, index)" v-html="parseMarkdownWithCitations(msg.text, msg.ragTrace?.citations)"></div>
+
+                    <!-- HITL 人工审批交互卡片（LangGraph interrupt / PostgreSQL Checkpoint） -->
+                    <div v-if="!msg.isUser && msg.hitlInterrupt" class="hitl-approval-card">
+                        <div class="hitl-card-header">
+                            <i class="fas fa-user-shield"></i>
+                            <strong>{{ msg.hitlInterrupt.title || '需要人工审批确认（HITL）' }}</strong>
+                            <span class="hitl-badge">{{ msg.hitlInterrupt.action }}</span>
+                        </div>
+                        <p class="hitl-card-summary">{{ msg.hitlInterrupt.summary }}</p>
+                        <div v-if="msg.hitlInterrupt.target_url" class="hitl-card-meta">
+                            目标链接：<code>{{ msg.hitlInterrupt.target_url }}</code>
+                        </div>
+                        <div v-if="msg.hitlInterrupt.mcp_server" class="hitl-card-meta">
+                            MCP 服务：<code>{{ msg.hitlInterrupt.mcp_server }}</code>
+                        </div>
+                        <div class="hitl-card-actions">
+                            <button type="button" class="btn-primary hitl-approve-btn" :disabled="isLoading || msg.hitlResolved" @click="handleHitlDecision(index, true)">
+                                <i class="fas fa-check"></i> 批准并继续执行
+                            </button>
+                            <button type="button" class="btn-danger hitl-reject-btn" :disabled="isLoading || msg.hitlResolved" @click="handleHitlDecision(index, false)">
+                                <i class="fas fa-ban"></i> 拒绝并直接回答
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Self-RAG 证据核验徽章 & 可点击溯源引用列表 -->
+                    <div v-if="!msg.isUser && msg.ragTrace && msg.ragTrace.verification" :class="['verification-pill', msg.ragTrace.verification.supported ? 'verified-ok' : 'verified-warn']">
+                        <i :class="msg.ragTrace.verification.supported ? 'fas fa-circle-check' : 'fas fa-triangle-exclamation'"></i>
+                        <span>
+                            Self-RAG 核验{{ msg.ragTrace.verification.supported ? '通过' : '提示' }} ·
+                            忠实度 {{ Math.round((msg.ragTrace.verification.groundedness_score || 0) * 100) }}% ·
+                            有效引用 {{ msg.ragTrace.verification.citation_count || 0 }}/{{ msg.ragTrace.verification.total_sources || 0 }}
+                        </span>
+                        <small v-if="msg.ragTrace.verification.verdict">{{ msg.ragTrace.verification.verdict }}</small>
+                    </div>
+
+                    <div v-if="!msg.isUser && msg.ragTrace && msg.ragTrace.citations && msg.ragTrace.citations.length" class="citations-panel">
+                        <details class="reasoning-details" :open="!!msg.citationsOpen" @toggle="msg.citationsOpen = $event.target.open">
+                            <summary>参考来源与原文溯源（{{ msg.ragTrace.citations.length }} 条，点击正文 [编号] 可定位高亮）</summary>
+                            <div class="citations-list">
+                                <div
+                                    v-for="cite in msg.ragTrace.citations"
+                                    :key="`cite-${index}-${cite.id}`"
+                                    :id="`cite-${index}-${cite.id}`"
+                                    :class="['citation-card', { 'citation-highlighted': msg.highlightedCitationId === cite.id }]"
+                                >
+                                    <div class="citation-card-head">
+                                        <span class="cite-index-tag">[{{ cite.id }}]</span>
+                                        <span class="cite-type-tag">{{ formatCitationType(cite.source_type) }}</span>
+                                        <a v-if="isSafeHttpUrl(cite.url)" :href="cite.url" target="_blank" rel="noopener noreferrer nofollow" class="cite-title-link">{{ cite.title || cite.url }}</a>
+                                        <span v-else class="cite-title-text">{{ cite.title || cite.filename }}</span>
+                                        <span v-if="cite.page_number !== null && cite.page_number !== undefined" class="source-page">第 {{ Number(cite.page_number) + 1 }} 页</span>
+                                        <span v-if="cite.rerank_score !== null && cite.rerank_score !== undefined" class="source-page">Rerank {{ Number(cite.rerank_score).toFixed(3) }}</span>
+                                    </div>
+                                    <div v-if="cite.context_prefix" class="citation-prefix">{{ cite.context_prefix }}</div>
+                                    <div v-if="cite.excerpt" class="citation-excerpt">{{ cite.excerpt }}</div>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
                     <div v-if="msg.isUser && msg.attachments && msg.attachments.length" class="message-attachments">
                         <div v-for="(attachment, attachmentIndex) in msg.attachments" :key="attachmentIndex" class="message-attachment-chip">
                             <i class="fas fa-paperclip"></i>
@@ -318,6 +412,17 @@
                                 </div>
                                 <div v-if="msg.ragTrace.rewrite_query" class="trace-line">
                                     重写查询：{{ msg.ragTrace.rewrite_query }}
+                                </div>
+                                <div v-if="msg.ragTrace.route" class="trace-line">
+                                    Multi-Agent 路由：{{ msg.ragTrace.route }}
+                                    <span v-if="msg.ragTrace.route_reason">（{{ msg.ragTrace.route_reason }}）</span>
+                                </div>
+                                <div v-if="msg.ragTrace.mcp_used" class="trace-line">
+                                    MCP 协议调用：{{ msg.ragTrace.mcp_server }}.{{ msg.ragTrace.mcp_tool }}
+                                    <span v-if="msg.ragTrace.mcp_latency_ms">（{{ msg.ragTrace.mcp_latency_ms }} ms）</span>
+                                </div>
+                                <div v-if="msg.ragTrace.hitl_triggered" class="trace-line">
+                                    HITL 人工审批：{{ msg.ragTrace.hitl_approved ? '已批准执行' : '已拒绝外部调用' }}
                                 </div>
                                 <div v-if="msg.ragTrace.retrieval_mode" class="trace-line">
                                     检索模式：{{ msg.ragTrace.retrieval_mode }}

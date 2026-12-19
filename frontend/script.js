@@ -20,6 +20,9 @@ createApp({
             ingestionJobs: [],
             activeIngestionJob: null,
             jobPollTimer: null,
+            mcpServers: [],
+            mcpLoading: false,
+            requireHitlApproval: false,
             selectedFile: null,
             isUploading: false,
             uploadProgress: '',
@@ -108,6 +111,109 @@ createApp({
                 ALLOW_DATA_ATTR: false,
                 ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
             });
+        },
+
+        parseMarkdownWithCitations(text, citations) {
+            const safeHtml = this.parseMarkdown(text);
+            if (!Array.isArray(citations) || citations.length === 0 || typeof document === 'undefined') {
+                return safeHtml;
+            }
+            const maxId = citations.length;
+            const container = document.createElement('div');
+            container.innerHTML = safeHtml;
+
+            const skipTags = new Set(['CODE', 'PRE', 'A', 'BUTTON', 'SCRIPT', 'STYLE']);
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+            const textNodes = [];
+            let current;
+            while ((current = walker.nextNode())) {
+                let parent = current.parentElement;
+                let skip = false;
+                while (parent && parent !== container) {
+                    if (skipTags.has(parent.tagName)) {
+                        skip = true;
+                        break;
+                    }
+                    parent = parent.parentElement;
+                }
+                if (!skip && /\[\d{1,2}\]/.test(current.nodeValue || '')) {
+                    textNodes.push(current);
+                }
+            }
+
+            for (const node of textNodes) {
+                const value = node.nodeValue || '';
+                const regex = /\[(\d{1,2})\]/g;
+                let lastIndex = 0;
+                let match;
+                let changed = false;
+                const frag = document.createDocumentFragment();
+
+                while ((match = regex.exec(value)) !== null) {
+                    const num = parseInt(match[1], 10);
+                    if (num < 1 || num > maxId) {
+                        continue;
+                    }
+                    changed = true;
+                    if (match.index > lastIndex) {
+                        frag.appendChild(document.createTextNode(value.slice(lastIndex, match.index)));
+                    }
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'cite-badge';
+                    btn.setAttribute('data-cite-id', String(num));
+                    const citeObj = citations[num - 1] || {};
+                    btn.title = `定位来源 [${num}]: ${citeObj.title || citeObj.filename || ''}`;
+                    btn.textContent = `[${num}]`;
+                    frag.appendChild(btn);
+                    lastIndex = match.index + match[0].length;
+                }
+
+                if (changed) {
+                    if (lastIndex < value.length) {
+                        frag.appendChild(document.createTextNode(value.slice(lastIndex)));
+                    }
+                    node.parentNode?.replaceChild(frag, node);
+                }
+            }
+            return container.innerHTML;
+        },
+
+        handleMessageClick(event, msgIndex) {
+            const btn = event.target?.closest?.('.cite-badge');
+            if (!btn) return;
+            const citeId = parseInt(btn.getAttribute('data-cite-id') || '', 10);
+            if (!citeId || !this.messages[msgIndex]) return;
+
+            this.messages[msgIndex].citationsOpen = true;
+            this.messages[msgIndex].highlightedCitationId = citeId;
+            this.$nextTick(() => {
+                const el = document.getElementById(`cite-${msgIndex}-${citeId}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            });
+            setTimeout(() => {
+                if (this.messages[msgIndex] && this.messages[msgIndex].highlightedCitationId === citeId) {
+                    this.messages[msgIndex].highlightedCitationId = null;
+                }
+            }, 3000);
+        },
+
+        formatCitationType(type) {
+            const map = {
+                kb: '知识库',
+                web: '网页搜索',
+                news: '最新新闻',
+                webpage: '网页正文',
+                attachment: '用户附件',
+                weather: '实时天气'
+            };
+            return map[type] || '来源';
+        },
+
+        isSafeHttpUrl(url) {
+            return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
         },
 
         escapeHtml(text) {
@@ -349,7 +455,11 @@ createApp({
                 isUser: false,
                 isThinking: true,
                 ragTrace: null,
-                ragSteps: []
+                ragSteps: [],
+                hitlInterrupt: null,
+                hitlResolved: false,
+                citationsOpen: false,
+                highlightedCitationId: null
             });
             const botMsgIdx = this.messages.length - 1;
 
@@ -359,6 +469,7 @@ createApp({
                 const formData = new FormData();
                 formData.append('message', text);
                 formData.append('session_id', this.sessionId);
+                formData.append('require_approval', this.requireHitlApproval ? 'true' : 'false');
                 files.forEach(file => {
                     formData.append('files', file);
                 });
@@ -374,54 +485,7 @@ createApp({
                     throw new Error(error.detail || `HTTP ${response.status}`);
                 }
 
-                const reader = response.body.getReader();
-                const decoder = new TextDecoder();
-                let buffer = '';
-
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-
-                    buffer += decoder.decode(value, { stream: true });
-
-                    let eventEndIndex;
-                    while ((eventEndIndex = buffer.indexOf('\n\n')) !== -1) {
-                        const eventStr = buffer.slice(0, eventEndIndex);
-                        buffer = buffer.slice(eventEndIndex + 2);
-
-                        if (!eventStr.startsWith('data: ')) continue;
-
-                        const dataStr = eventStr.slice(6);
-                        if (dataStr === '[DONE]') continue;
-
-                        try {
-                            const data = JSON.parse(dataStr);
-                            if (data.type === 'content') {
-                                if (this.messages[botMsgIdx].isThinking) {
-                                    this.messages[botMsgIdx].isThinking = false;
-                                }
-                                this.messages[botMsgIdx].text += data.content;
-                            } else if (data.type === 'trace') {
-                                this.messages[botMsgIdx].ragTrace = data.rag_trace;
-                                if ((!this.messages[botMsgIdx].ragSteps || !this.messages[botMsgIdx].ragSteps.length) && data.rag_trace?.tool_steps?.length) {
-                                    this.messages[botMsgIdx].ragSteps = data.rag_trace.tool_steps;
-                                }
-                            } else if (data.type === 'rag_step') {
-                                if (!this.messages[botMsgIdx].ragSteps) {
-                                    this.messages[botMsgIdx].ragSteps = [];
-                                }
-                                this.messages[botMsgIdx].ragSteps.push(data.step);
-                            } else if (data.type === 'error') {
-                                this.messages[botMsgIdx].isThinking = false;
-                                this.messages[botMsgIdx].text += `\n[Error: ${data.content}]`;
-                            }
-                        } catch (error) {
-                            console.warn('SSE parse error:', error);
-                        }
-                    }
-
-                    this.$nextTick(() => this.scrollToBottom());
-                }
+                await this.consumeSseResponse(response, botMsgIdx);
             } catch (error) {
                 if (error.name === 'AbortError') {
                     this.messages[botMsgIdx].isThinking = false;
@@ -434,6 +498,97 @@ createApp({
                     this.messages[botMsgIdx].isThinking = false;
                     this.messages[botMsgIdx].text = `出错了：${error.message}`;
                 }
+            } finally {
+                this.isLoading = false;
+                this.abortController = null;
+                this.$nextTick(() => this.scrollToBottom());
+            }
+        },
+
+        async consumeSseResponse(response, botMsgIdx) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+
+                let eventEndIndex;
+                while ((eventEndIndex = buffer.indexOf('\n\n')) !== -1) {
+                    const eventStr = buffer.slice(0, eventEndIndex);
+                    buffer = buffer.slice(eventEndIndex + 2);
+
+                    if (!eventStr.startsWith('data: ')) continue;
+
+                    const dataStr = eventStr.slice(6);
+                    if (dataStr === '[DONE]') continue;
+
+                    try {
+                        const data = JSON.parse(dataStr);
+                        if (data.type === 'content') {
+                            if (this.messages[botMsgIdx].isThinking) {
+                                this.messages[botMsgIdx].isThinking = false;
+                            }
+                            this.messages[botMsgIdx].text += data.content;
+                        } else if (data.type === 'trace') {
+                            this.messages[botMsgIdx].ragTrace = data.rag_trace;
+                            if ((!this.messages[botMsgIdx].ragSteps || !this.messages[botMsgIdx].ragSteps.length) && data.rag_trace?.tool_steps?.length) {
+                                this.messages[botMsgIdx].ragSteps = data.rag_trace.tool_steps;
+                            }
+                        } else if (data.type === 'rag_step') {
+                            if (!this.messages[botMsgIdx].ragSteps) {
+                                this.messages[botMsgIdx].ragSteps = [];
+                            }
+                            this.messages[botMsgIdx].ragSteps.push(data.step);
+                        } else if (data.type === 'hitl_interrupt') {
+                            this.messages[botMsgIdx].isThinking = false;
+                            this.messages[botMsgIdx].hitlInterrupt = data.interrupt || { action: 'external_tool', summary: '需要人工审批' };
+                            this.messages[botMsgIdx].hitlResolved = false;
+                        } else if (data.type === 'error') {
+                            this.messages[botMsgIdx].isThinking = false;
+                            this.messages[botMsgIdx].text += `\n[Error: ${data.content}]`;
+                        }
+                    } catch (error) {
+                        console.warn('SSE parse error:', error);
+                    }
+                }
+
+                this.$nextTick(() => this.scrollToBottom());
+            }
+        },
+
+        async handleHitlDecision(botMsgIdx, approved) {
+            const msg = this.messages[botMsgIdx];
+            if (!msg || !msg.hitlInterrupt || msg.hitlResolved || this.isLoading) return;
+
+            msg.hitlResolved = true;
+            msg.hitlInterrupt = null;
+            msg.isThinking = true;
+            this.isLoading = true;
+            this.abortController = new AbortController();
+
+            try {
+                const response = await this.authFetch('/chat/resume', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: this.sessionId,
+                        approved: !!approved,
+                        note: approved ? '用户已批准执行外部操作' : '用户拒绝外部操作，请直接基于已有知识回答'
+                    }),
+                    signal: this.abortController.signal
+                });
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    throw new Error(error.detail || `HTTP ${response.status}`);
+                }
+                await this.consumeSseResponse(response, botMsgIdx);
+            } catch (error) {
+                msg.isThinking = false;
+                msg.text += `\n出错了：${error.message}`;
             } finally {
                 this.isLoading = false;
                 this.abortController = null;
@@ -572,6 +727,21 @@ createApp({
             this.showHistorySidebar = false;
             this.loadDocuments();
             this.loadIngestionJobs();
+            this.loadMcpServers(false);
+        },
+
+        async loadMcpServers(refresh = false) {
+            this.mcpLoading = true;
+            try {
+                const response = await this.authFetch(`/mcp/servers?refresh=${refresh ? 'true' : 'false'}`);
+                if (!response.ok) return;
+                const data = await response.json();
+                this.mcpServers = Array.isArray(data.servers) ? data.servers : [];
+            } catch (_) {
+                // Non-fatal
+            } finally {
+                this.mcpLoading = false;
+            }
         },
 
         stopIngestionJobPolling() {
