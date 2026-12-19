@@ -180,7 +180,9 @@ class TestApiSecurityAndHeaders:
         assert "*" not in default_origins
         assert default_creds is False
 
-    def test_app_cors_security_headers_and_document_upload_guards(self, monkeypatch, tmp_path: Path):
+    def test_app_cors_security_headers_and_document_upload_guards(
+        self, isolated_db, monkeypatch, tmp_path: Path
+    ):
         import api as api_module
         import app as app_module
         from auth import require_admin

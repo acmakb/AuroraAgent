@@ -1,0 +1,157 @@
+{
+  "generated_at": "2026-12-19T03:35:52.651807+00:00",
+  "pairs": 4,
+  "threshold": 0.85,
+  "summary": {
+    "avg_cold_latency_ms": 4096.59,
+    "avg_semantic_hit_latency_ms": 98.21,
+    "avg_exact_hit_latency_ms": 13.27,
+    "semantic_hit_rate": 1.0,
+    "exact_hit_rate": 1.0,
+    "semantic_speedup_x": 41.7,
+    "exact_speedup_x": 308.8,
+    "cold_total_tokens": 10167,
+    "semantic_hit_total_tokens": 0,
+    "exact_hit_total_tokens": 0,
+    "token_reduction_pct": 100.0,
+    "exact_token_reduction_pct": 100.0,
+    "hard_negative_fpr": 0.0,
+    "hard_negative_max_similarity": 0.7498
+  },
+  "cold_runs": [
+    {
+      "id": 1,
+      "query": "这篇论文里 ST-Decoupled IES-Former 的电负荷、冷负荷和热负荷分别使用了哪些 patch 大小？",
+      "latency_ms": 5017.94,
+      "tokens": 2585,
+      "cost_cny": 0.002296,
+      "cache_hit": false,
+      "groundedness": 1.0
+    },
+    {
+      "id": 2,
+      "query": "论文的实验数据集时间跨度是多少，训练集、验证集和测试集按什么比例划分？",
+      "latency_ms": 3649.87,
+      "tokens": 2547,
+      "cost_cny": 0.002118,
+      "cache_hit": false,
+      "groundedness": 1.0
+    },
+    {
+      "id": 3,
+      "query": "消融实验中移除供热残差连接导致热负荷 MAE 发生了什么变化？",
+      "latency_ms": 2990.23,
+      "tokens": 2060,
+      "cost_cny": 0.001744,
+      "cache_hit": false,
+      "groundedness": 1.0
+    },
+    {
+      "id": 4,
+      "query": "ST-Decoupled IES-Former 训练时使用的优化器、学习率和早停 patience 分别是多少？",
+      "latency_ms": 4728.32,
+      "tokens": 2975,
+      "cost_cny": 0.002444,
+      "cache_hit": false,
+      "groundedness": 1.0
+    }
+  ],
+  "semantic_runs": [
+    {
+      "id": 1,
+      "query": "论文中 ST-Decoupled IES-Former 对电、冷、热负荷采用的 patch 尺寸分别是什么？",
+      "latency_ms": 98.87,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "semantic",
+      "similarity": 0.9599
+    },
+    {
+      "id": 2,
+      "query": "这篇论文实验数据集的时间跨度以及训练集、验证集、测试集的划分比例是多少？",
+      "latency_ms": 95.45,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "semantic",
+      "similarity": 0.9351
+    },
+    {
+      "id": 3,
+      "query": "论文消融研究里去掉供热残差连接后，热负荷的 MAE 变化幅度有多大？",
+      "latency_ms": 87.09,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "semantic",
+      "similarity": 0.9272
+    },
+    {
+      "id": 4,
+      "query": "论文里 ST-Decoupled IES-Former 模型训练所用的优化器、学习率及早停 patience 参数是多少？",
+      "latency_ms": 111.42,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "semantic",
+      "similarity": 0.945
+    }
+  ],
+  "exact_runs": [
+    {
+      "id": 1,
+      "query": "这篇论文里 ST-Decoupled IES-Former 的电负荷、冷负荷和热负荷分别使用了哪些 patch 大小？",
+      "latency_ms": 12.1,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "exact"
+    },
+    {
+      "id": 2,
+      "query": "论文的实验数据集时间跨度是多少，训练集、验证集和测试集按什么比例划分？",
+      "latency_ms": 17.56,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "exact"
+    },
+    {
+      "id": 3,
+      "query": "消融实验中移除供热残差连接导致热负荷 MAE 发生了什么变化？",
+      "latency_ms": 10.06,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "exact"
+    },
+    {
+      "id": 4,
+      "query": "ST-Decoupled IES-Former 训练时使用的优化器、学习率和早停 patience 分别是多少？",
+      "latency_ms": 13.34,
+      "tokens": 0,
+      "cache_hit": true,
+      "match_type": "exact"
+    }
+  ],
+  "hard_negative_runs": [
+    {
+      "id": 1,
+      "query": "这篇论文里 ST-Decoupled IES-Former 的层数和隐藏维度是多少？",
+      "max_similarity": 0.7498,
+      "false_positive": false
+    },
+    {
+      "id": 2,
+      "query": "论文采用了哪些评估指标来衡量预测精度？",
+      "max_similarity": 0.6642,
+      "false_positive": false
+    },
+    {
+      "id": 3,
+      "query": "消融实验中移除电负荷交叉注意力模块对冷负荷有什么影响？",
+      "max_similarity": 0.7492,
+      "false_positive": false
+    },
+    {
+      "id": 4,
+      "query": "这篇论文对比了哪些基线预测模型？",
+      "max_similarity": 0.5813,
+      "false_positive": false
+    }
+  ]
+}

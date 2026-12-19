@@ -34,6 +34,9 @@
                 <button @click="handleHistory" :class="['nav-btn', {active: activeNav === 'history'}]">
                     <i class="fas fa-history"></i> 历史记录
                 </button>
+                <button v-if="isAuthenticated" @click="handleMetrics" :class="['nav-btn', {active: activeNav === 'metrics'}]">
+                    <i class="fas fa-chart-line"></i> 监控看板
+                </button>
                 <button v-if="isAdmin" @click="handleSettings" :class="['nav-btn', {active: activeNav === 'settings'}]">
                     <i class="fas fa-cog"></i> 设置
                 </button>
@@ -74,11 +77,130 @@
                 </div>
             </div>
 
+            <!-- Observability Metrics Dashboard -->
+            <div v-if="isAuthenticated && activeNav === 'metrics'" class="settings-panel metrics-panel">
+                <div class="settings-header">
+                    <h2><i class="fas fa-chart-line"></i> 全链路可观测性与语义缓存看板</h2>
+                    <p>实时统计多智能体路由分布、Redis 语义缓存收益、P50/P95 延迟、TTFT、Self-RAG 忠实度与 Token 成本</p>
+                </div>
+
+                <div class="metrics-toolbar">
+                    <button @click="loadMetrics" class="btn-secondary" :disabled="metricsLoading">
+                        <i class="fas fa-sync"></i> {{ metricsLoading ? '刷新中...' : '刷新指标' }}
+                    </button>
+                    <button v-if="isAdmin" @click="clearSemanticCache('all')" class="btn-danger">
+                        <i class="fas fa-broom"></i> 清空 Redis 语义缓存
+                    </button>
+                </div>
+
+                <div v-if="metricsSummary" class="metrics-kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">总请求数</div>
+                        <div class="kpi-value">{{ metricsSummary.total_requests }}</div>
+                        <div class="kpi-sub">MCP 调用 {{ metricsSummary.mcp_calls }} · HITL {{ metricsSummary.hitl_triggers }}</div>
+                    </div>
+                    <div class="kpi-card kpi-highlight">
+                        <div class="kpi-label">Redis 语义缓存命中率</div>
+                        <div class="kpi-value">{{ (metricsSummary.cache_hit_rate * 100).toFixed(1) }}%</div>
+                        <div class="kpi-sub">精确 {{ metricsSummary.exact_hits }} · 语义 {{ metricsSummary.semantic_hits }}（总命中 {{ metricsSummary.cache_hits }}）</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">P50 / P95 端到端延迟</div>
+                        <div class="kpi-value">{{ formatLatency(metricsSummary.p50_latency_ms) }}</div>
+                        <div class="kpi-sub">P95 {{ formatLatency(metricsSummary.p95_latency_ms) }} · 平均 TTFT {{ formatLatency(metricsSummary.avg_ttft_ms) }}</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">缓存命中 vs 未命中均耗时</div>
+                        <div class="kpi-value">{{ formatLatency(metricsSummary.avg_cache_hit_latency_ms) }}</div>
+                        <div class="kpi-sub">冷路径均值 {{ formatLatency(metricsSummary.avg_cache_miss_latency_ms) }}</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Self-RAG 平均忠实度</div>
+                        <div class="kpi-value">{{ metricsSummary.avg_groundedness_score !== null && metricsSummary.avg_groundedness_score !== undefined ? `${(metricsSummary.avg_groundedness_score * 100).toFixed(1)}%` : '-' }}</div>
+                        <div class="kpi-sub">证据核验均分</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">累计 Token & 估算成本</div>
+                        <div class="kpi-value">{{ metricsSummary.total_tokens.toLocaleString() }}</div>
+                        <div class="kpi-sub">入 {{ metricsSummary.total_input_tokens }} / 出 {{ metricsSummary.total_output_tokens }} · ¥{{ Number(metricsSummary.total_estimated_cost_cny || 0).toFixed(4) }}</div>
+                    </div>
+                </div>
+
+                <div v-if="metricsSummary && metricsSummary.recent_requests && metricsSummary.recent_requests.length" class="documents-section">
+                    <h3><i class="fas fa-stream"></i> 最近请求耗时瀑布追踪</h3>
+                    <div class="documents-list">
+                        <div v-for="req in metricsSummary.recent_requests" :key="req.request_id" class="document-item telemetry-row">
+                            <div class="document-info" style="width:100%;">
+                                <div class="document-details" style="width:100%;">
+                                    <div class="document-name">
+                                        <span>{{ req.query_preview || '(空查询)' }}</span>
+                                        <span :class="['job-status-badge', req.cache_hit ? 'status-completed' : '']">{{ req.cache_hit ? `⚡ ${req.cache_match_type} (${req.cache_similarity || 1})` : req.route }}</span>
+                                        <span class="job-status-badge">KB: {{ req.kb_id }}</span>
+                                    </div>
+                                    <div class="document-meta">
+                                        <span>总耗时 {{ formatLatency(req.total_latency_ms) }}</span>
+                                        <span v-if="req.ttft_ms">TTFT {{ formatLatency(req.ttft_ms) }}</span>
+                                        <span>{{ req.total_tokens }} tokens (¥{{ Number(req.estimated_cost_cny || 0).toFixed(5) }})</span>
+                                        <span v-if="req.groundedness_score !== null && req.groundedness_score !== undefined">忠实度 {{ Math.round(req.groundedness_score * 100) }}%</span>
+                                    </div>
+                                    <div v-if="req.stage_timings_ms && Object.keys(req.stage_timings_ms).length" class="waterfall-bars">
+                                        <div
+                                            v-for="seg in buildWaterfallSegments(req.stage_timings_ms, req.total_latency_ms)"
+                                            :key="seg.key"
+                                            :class="['waterfall-seg', `wf-${seg.key}`]"
+                                            :style="{ width: `${seg.pct}%` }"
+                                            :title="`${seg.label}: ${seg.ms} ms`"
+                                        >
+                                            <span>{{ seg.label }} {{ seg.ms }}ms</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Settings Panel -->
             <div v-if="isAuthenticated && activeNav === 'settings'" class="settings-panel">
                 <div class="settings-header">
-                    <h2><i class="fas fa-cog"></i> 文档管理</h2>
-                    <p>上传文档进行向量化处理，支持 PDF 和 Word 、Excel 格式</p>
+                    <h2><i class="fas fa-cog"></i> 多知识库与文档管理</h2>
+                    <p>支持多知识库（Multi-KB）租户隔离管理、异步文档入库进度追踪与 MCP 工具生态监控</p>
+                </div>
+
+                <div class="documents-section kb-manage-section">
+                    <h3><i class="fas fa-database"></i> 知识库租户管理（当前管理：{{ adminKbId }}）</h3>
+                    <div class="kb-create-row">
+                        <input v-model="newKbForm.name" type="text" placeholder="新知识库名称（如：财务制度库）" class="kb-input" />
+                        <input v-model="newKbForm.description" type="text" placeholder="简介（可选）" class="kb-input" />
+                        <label class="kb-public-check"><input type="checkbox" v-model="newKbForm.is_public" /> 公开共享</label>
+                        <button @click="createKnowledgeBase" class="btn-primary">
+                            <i class="fas fa-plus"></i> 新建知识库
+                        </button>
+                    </div>
+                    <div class="documents-list">
+                        <div
+                            v-for="kb in knowledgeBases"
+                            :key="kb.kb_id"
+                            :class="['document-item', { 'kb-active-card': adminKbId === kb.kb_id }]"
+                        >
+                            <div class="document-info" @click="selectAdminKb(kb.kb_id)" style="cursor:pointer;">
+                                <div class="document-details">
+                                    <div class="document-name">
+                                        {{ kb.name }} <code>({{ kb.kb_id }})</code>
+                                        <span :class="['job-status-badge', kb.is_public ? 'status-completed' : '']">{{ kb.is_public ? '公开共享' : '私有隔离' }}</span>
+                                    </div>
+                                    <div class="document-meta">
+                                        <span>{{ kb.description || '无描述' }}</span>
+                                        <span>{{ kb.document_count }} 篇文档 · {{ kb.chunk_count }} 个向量分块</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button v-if="kb.kb_id !== 'default'" @click="deleteKnowledgeBase(kb.kb_id)" class="btn-danger" title="删除知识库">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="upload-section">
@@ -243,14 +365,22 @@
                 </div>
             </div>
 
-            <!-- Chat Area (hidden when settings is active) -->
-            <div v-show="isAuthenticated && activeNav !== 'settings'" class="chat-area">
+            <!-- Chat Area (hidden when settings or metrics is active) -->
+            <div v-show="isAuthenticated && activeNav !== 'settings' && activeNav !== 'metrics'" class="chat-area">
                 <header class="chat-header">
                     <div class="header-info">
                         <div class="status-dot"></div>
                         <span>极光在线中...</span>
                     </div>
                     <div class="header-actions">
+                        <label class="kb-selector-wrap" title="选择当前对话使用的知识库（Multi-KB 租户隔离）">
+                            <i class="fas fa-database"></i>
+                            <select v-model="selectedKbId" class="kb-selector">
+                                <option v-for="kb in knowledgeBases" :key="kb.kb_id" :value="kb.kb_id">
+                                    {{ kb.name }} ({{ kb.document_count }})
+                                </option>
+                            </select>
+                        </label>
                         <label class="hitl-toggle-pill" title="开启后外部联网工具调用将暂停等待您审批确认（LangGraph HITL）">
                             <input type="checkbox" v-model="requireHitlApproval" />
                             <span><i class="fas fa-shield-halved"></i> 人工审批门控</span>
@@ -316,6 +446,31 @@
                     </div>
 
                     <!-- Self-RAG 证据核验徽章 & 可点击溯源引用列表 -->
+                    <div v-if="!msg.isUser && msg.ragTrace && msg.ragTrace.telemetry" :class="['telemetry-pill', msg.ragTrace.telemetry.cache_hit ? 'telemetry-cache-hit' : '']">
+                        <i :class="msg.ragTrace.telemetry.cache_hit ? 'fas fa-bolt' : 'fas fa-gauge-high'"></i>
+                        <span v-if="msg.ragTrace.telemetry.cache_hit">
+                            Redis 语义缓存命中（{{ msg.ragTrace.telemetry.cache_match_type === 'exact' ? '精确' : `相似度 ${msg.ragTrace.telemetry.cache_similarity}` }}）·
+                            {{ formatLatency(msg.ragTrace.telemetry.total_latency_ms) }} · 0 Tokens
+                        </span>
+                        <span v-else>
+                            耗时 {{ formatLatency(msg.ragTrace.telemetry.total_latency_ms) }}
+                            <template v-if="msg.ragTrace.telemetry.ttft_ms"> · TTFT {{ formatLatency(msg.ragTrace.telemetry.ttft_ms) }}</template>
+                            · {{ msg.ragTrace.telemetry.total_tokens }} tokens (¥{{ Number(msg.ragTrace.telemetry.estimated_cost_cny || 0).toFixed(5) }})
+                            · KB: {{ msg.ragTrace.telemetry.kb_id || 'default' }}
+                        </span>
+                        <div v-if="msg.ragTrace.telemetry.stage_timings_ms && Object.keys(msg.ragTrace.telemetry.stage_timings_ms).length" class="waterfall-bars compact-waterfall">
+                            <div
+                                v-for="seg in buildWaterfallSegments(msg.ragTrace.telemetry.stage_timings_ms, msg.ragTrace.telemetry.total_latency_ms)"
+                                :key="seg.key"
+                                :class="['waterfall-seg', `wf-${seg.key}`]"
+                                :style="{ width: `${seg.pct}%` }"
+                                :title="`${seg.label}: ${seg.ms} ms`"
+                            >
+                                <span>{{ seg.label }} {{ seg.ms }}ms</span>
+                            </div>
+                        </div>
+                    </div>
+
                     <div v-if="!msg.isUser && msg.ragTrace && msg.ragTrace.verification" :class="['verification-pill', msg.ragTrace.verification.supported ? 'verified-ok' : 'verified-warn']">
                         <i :class="msg.ragTrace.verification.supported ? 'fas fa-circle-check' : 'fas fa-triangle-exclamation'"></i>
                         <span>

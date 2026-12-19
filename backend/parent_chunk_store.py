@@ -1,10 +1,17 @@
-"""父级分块文档存储（用于 Auto-merging Retriever）"""
-from datetime import datetime
-from typing import List
+"""父级分块文档存储（用于 Auto-merging Retriever，支持多知识库 kb_id 隔离）"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import List, Optional
 
 from cache import cache
-from database import SessionLocal
+import database as database_module
 from models import ParentChunk
+
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class ParentChunkStore:
@@ -13,6 +20,7 @@ class ParentChunkStore:
     @staticmethod
     def _to_dict(item: ParentChunk) -> dict:
         return {
+            "kb_id": item.kb_id or "default",
             "text": item.text,
             "filename": item.filename,
             "file_type": item.file_type,
@@ -34,7 +42,7 @@ class ParentChunkStore:
         if not docs:
             return 0
 
-        db = SessionLocal()
+        db = database_module.SessionLocal()
         upserted = 0
         try:
             for doc in docs:
@@ -43,7 +51,9 @@ class ParentChunkStore:
                     continue
 
                 record = db.query(ParentChunk).filter(ParentChunk.chunk_id == chunk_id).first()
+                kb_id = (doc.get("kb_id") or "default").strip() or "default"
                 payload = {
+                    "kb_id": kb_id,
                     "text": doc.get("text", ""),
                     "filename": doc.get("filename", ""),
                     "file_type": doc.get("file_type", ""),
@@ -53,10 +63,11 @@ class ParentChunkStore:
                     "root_chunk_id": doc.get("root_chunk_id", ""),
                     "chunk_level": int(doc.get("chunk_level", 0) or 0),
                     "chunk_idx": int(doc.get("chunk_idx", 0) or 0),
-                    "updated_at": datetime.utcnow(),
+                    "updated_at": _utcnow_naive(),
                 }
                 cache_payload = {
                     "chunk_id": chunk_id,
+                    "kb_id": kb_id,
                     "text": payload["text"],
                     "filename": payload["filename"],
                     "file_type": payload["file_type"],
@@ -99,7 +110,7 @@ class ParentChunkStore:
                 missing_ids.append(key)
 
         if missing_ids:
-            db = SessionLocal()
+            db = database_module.SessionLocal()
             try:
                 rows = db.query(ParentChunk).filter(ParentChunk.chunk_id.in_(missing_ids)).all()
                 for row in rows:
@@ -111,18 +122,40 @@ class ParentChunkStore:
 
         return [ordered_results[item] for item in chunk_ids if item in ordered_results]
 
-    def delete_by_filename(self, filename: str) -> int:
-        """按文件名删除父级分块，返回删除条数。"""
+    def delete_by_filename(self, filename: str, kb_id: Optional[str] = None) -> int:
+        """按文件名（及可选 kb_id）删除父级分块，返回删除条数。"""
         if not filename:
             return 0
 
-        db = SessionLocal()
+        db = database_module.SessionLocal()
         try:
-            rows = db.query(ParentChunk).filter(ParentChunk.filename == filename).all()
+            q = db.query(ParentChunk).filter(ParentChunk.filename == filename)
+            if kb_id:
+                q = q.filter(ParentChunk.kb_id == kb_id)
+            rows = q.all()
             chunk_ids = [row.chunk_id for row in rows]
             deleted = len(chunk_ids)
             if deleted > 0:
-                db.query(ParentChunk).filter(ParentChunk.filename == filename).delete(synchronize_session=False)
+                q.delete(synchronize_session=False)
+                db.commit()
+                for chunk_id in chunk_ids:
+                    cache.delete(self._cache_key(chunk_id))
+            return deleted
+        finally:
+            db.close()
+
+    def delete_by_kb(self, kb_id: str) -> int:
+        """按知识库 ID 级联删除父级分块。"""
+        if not kb_id:
+            return 0
+
+        db = database_module.SessionLocal()
+        try:
+            rows = db.query(ParentChunk).filter(ParentChunk.kb_id == kb_id).all()
+            chunk_ids = [row.chunk_id for row in rows]
+            deleted = len(chunk_ids)
+            if deleted > 0:
+                db.query(ParentChunk).filter(ParentChunk.kb_id == kb_id).delete(synchronize_session=False)
                 db.commit()
                 for chunk_id in chunk_ids:
                     cache.delete(self._cache_key(chunk_id))

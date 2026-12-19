@@ -23,6 +23,7 @@ from chat_attachments import prepare_chat_attachments
 from document_loader import DocumentLoader
 from embedding import embedding_service
 from ingestion import DocumentIngestionService
+from kb_service import DEFAULT_KB_ID, kb_service, normalize_kb_id
 from mcp_gateway import MCP_ENABLED, mcp_gateway
 from milvus_client import MilvusManager
 from milvus_writer import MilvusWriter
@@ -30,6 +31,7 @@ from models import User
 from parent_chunk_store import ParentChunkStore
 from schemas import (
     AuthResponse,
+    CacheClearResponse,
     ChatRequest,
     ChatResponse,
     ChatResumeRequest,
@@ -40,10 +42,15 @@ from schemas import (
     DocumentUploadResponse,
     IngestionJobInfo,
     IngestionJobListResponse,
+    KnowledgeBaseCreateRequest,
+    KnowledgeBaseDeleteResponse,
+    KnowledgeBaseInfo,
+    KnowledgeBaseListResponse,
     LoginRequest,
     MCPServerListResponse,
     MCPServerStatus,
     MessageInfo,
+    MetricsSummaryResponse,
     RegisterRequest,
     SessionDeleteResponse,
     SessionInfo,
@@ -51,6 +58,8 @@ from schemas import (
     SessionMessagesResponse,
 )
 from security import resolve_confined_path, sanitize_filename
+from semantic_cache import semantic_cache
+from telemetry import get_metrics_summary
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
@@ -75,13 +84,20 @@ ingestion_service = DocumentIngestionService(
 router = APIRouter()
 
 
-def _remove_bm25_stats_for_filename(filename: str) -> None:
+def _remove_bm25_stats_for_filename(filename: str, kb_id: str | None = None) -> None:
     if milvus_manager.supports_native_bm25():
         return
-    rows = milvus_manager.query_by_filename(
-        filename=filename,
-        output_fields=["text"],
-    )
+    try:
+        rows = milvus_manager.query_by_filename(
+            filename=filename,
+            output_fields=["text"],
+            kb_id=kb_id,
+        )
+    except TypeError:
+        rows = milvus_manager.query_by_filename(
+            filename=filename,
+            output_fields=["text"],
+        )
     texts = [row.get("text") or "" for row in rows]
     embedding_service.increment_remove_documents(texts)
 
@@ -205,6 +221,7 @@ async def delete_session(session_id: str, current_user: User = Depends(get_curre
 async def chat_endpoint(request: ChatRequest, current_user: User = Depends(get_current_user)):
     try:
         session_id = request.session_id or "default_session"
+        kb = kb_service.assert_kb_access(request.kb_id or DEFAULT_KB_ID, current_user)
         resp = await asyncio.to_thread(
             chat_with_agent,
             request.message,
@@ -212,10 +229,13 @@ async def chat_endpoint(request: ChatRequest, current_user: User = Depends(get_c
             session_id,
             None,
             bool(request.require_approval),
+            kb["kb_id"],
         )
         if isinstance(resp, dict):
             return ChatResponse(**resp)
         return ChatResponse(response=resp)
+    except HTTPException:
+        raise
     except Exception as exc:
         message = str(exc)
         match = re.search(r"Error code:\s*(\d{3})", message)
@@ -241,6 +261,7 @@ async def chat_stream_endpoint(
     current_user: User = Depends(get_current_user),
     message: str | None = Form(None),
     session_id: str | None = Form(None),
+    kb_id: str | None = Form(None),
     require_approval: bool = Form(False),
     files: list[UploadFile] | None = File(None),
 ):
@@ -251,14 +272,18 @@ async def chat_stream_endpoint(
         payload = await http_request.json()
         message = (payload.get("message") or "").strip()
         session_id = payload.get("session_id") or "default_session"
+        kb_id = payload.get("kb_id") or DEFAULT_KB_ID
         require_approval = bool(payload.get("require_approval", False))
     else:
         message = (message or "").strip()
         session_id = session_id or "default_session"
+        kb_id = kb_id or DEFAULT_KB_ID
         attachments = await prepare_chat_attachments(files)
 
     if not message and not attachments:
         raise HTTPException(status_code=400, detail="消息内容和附件不能同时为空")
+
+    kb = kb_service.assert_kb_access(kb_id, current_user)
 
     async def event_generator():
         try:
@@ -268,6 +293,7 @@ async def chat_stream_endpoint(
                 session_id,
                 attachments,
                 require_approval=require_approval,
+                kb_id=kb["kb_id"],
             ):
                 yield chunk
         except Exception as exc:
@@ -335,13 +361,90 @@ async def list_mcp_servers(
         raise HTTPException(status_code=500, detail=f"MCP 服务发现失败: {exc}") from exc
 
 
-@router.get("/documents", response_model=DocumentListResponse)
-async def list_documents(_: User = Depends(require_admin)):
+@router.get("/kbs", response_model=KnowledgeBaseListResponse)
+async def list_knowledge_bases(current_user: User = Depends(get_current_user)):
+    """列出当前用户可见的知识库（支持公开共享知识库 + 私有租户知识库隔离）。"""
     try:
+        items = await asyncio.to_thread(kb_service.list_kbs, current_user, milvus_manager=milvus_manager)
+        return KnowledgeBaseListResponse(knowledge_bases=[KnowledgeBaseInfo(**item) for item in items])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"获取知识库列表失败: {exc}") from exc
+
+
+@router.post("/kbs", response_model=KnowledgeBaseInfo)
+async def create_knowledge_base(
+    request: KnowledgeBaseCreateRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """创建新的隔离知识库（普通用户可建私有知识库，管理员可建公开/私有知识库）。"""
+    is_public = bool(request.is_public) if current_user.role == "admin" else False
+    item = await asyncio.to_thread(
+        kb_service.create_kb,
+        name=request.name,
+        description=request.description or "",
+        owner_username=current_user.username,
+        is_public=is_public,
+        kb_id=request.kb_id,
+    )
+    return KnowledgeBaseInfo(**item)
+
+
+@router.delete("/kbs/{kb_id}", response_model=KnowledgeBaseDeleteResponse)
+async def delete_knowledge_base(kb_id: str, current_user: User = Depends(get_current_user)):
+    """级联删除指定知识库的元数据、Milvus 向量、PostgreSQL 父块与语义缓存。"""
+    result = await asyncio.to_thread(
+        kb_service.delete_kb,
+        kb_id,
+        current_user,
+        milvus_manager=milvus_manager,
+        parent_chunk_store=parent_chunk_store,
+        semantic_cache=semantic_cache,
+    )
+    return KnowledgeBaseDeleteResponse(**result)
+
+
+@router.get("/metrics/summary", response_model=MetricsSummaryResponse)
+async def metrics_summary(
+    limit: int = Query(20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+):
+    """获取全链路可观测性指标：语义缓存命中率、P50/P95 延迟、TTFT、Token/成本与耗时瀑布记录。"""
+    try:
+        scope_user = None if current_user.role == "admin" else current_user.username
+        data = await asyncio.to_thread(get_metrics_summary, username=scope_user, limit_recent=limit)
+        return MetricsSummaryResponse(**data)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"获取监控指标失败: {exc}") from exc
+
+
+@router.delete("/cache/semantic", response_model=CacheClearResponse)
+async def clear_semantic_cache(
+    kb_id: str = Query("all", description="指定要清空的知识库 ID，或 'all' 清空全部"),
+    _: User = Depends(require_admin),
+):
+    """手动清理 Redis 语义缓存（管理员）。"""
+    if kb_id == "all":
+        await asyncio.to_thread(semantic_cache.invalidate_all)
+        return CacheClearResponse(kb_id="all", message="已清空全部知识库的 Redis 语义缓存")
+    try:
+        safe_kb_id = normalize_kb_id(kb_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await asyncio.to_thread(semantic_cache.invalidate_kb, safe_kb_id)
+    return CacheClearResponse(kb_id=safe_kb_id, message=f"已清空知识库 {safe_kb_id} 的 Redis 语义缓存")
+
+
+@router.get("/documents", response_model=DocumentListResponse)
+async def list_documents(
+    kb_id: str = Query(DEFAULT_KB_ID, description="按知识库 ID 过滤文档"),
+    current_user: User = Depends(require_admin),
+):
+    try:
+        kb = kb_service.assert_kb_access(kb_id, current_user)
         milvus_manager.init_collection()
-        results = milvus_manager.query(
+        results = milvus_manager.query_by_kb(
+            kb_id=kb["kb_id"],
             output_fields=["filename", "file_type"],
-            limit=10000,
         )
 
         file_stats: dict[str, dict] = {}
@@ -358,6 +461,8 @@ async def list_documents(_: User = Depends(require_admin)):
 
         documents = [DocumentInfo(**stats) for stats in file_stats.values()]
         return DocumentListResponse(documents=documents)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"获取文档列表失败: {exc}") from exc
 
@@ -365,6 +470,7 @@ async def list_documents(_: User = Depends(require_admin)):
 @router.post("/documents/upload", response_model=DocumentUploadResponse)
 async def upload_document(
     file: UploadFile = File(...),
+    kb_id: str = Query(DEFAULT_KB_ID, description="目标知识库 ID"),
     sync: bool = Query(False, description="是否等待入库任务同步完成；默认异步排队立即返回"),
     contextual: bool | None = Query(None, description="是否启用 Contextual Retrieval 上下文增强"),
     current_admin: User = Depends(require_admin),
@@ -375,11 +481,18 @@ async def upload_document(
                 file.filename or "",
                 allowed_extensions=ALLOWED_DOCUMENT_EXTENSIONS,
             )
-            file_path = resolve_confined_path(UPLOAD_DIR, filename)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        kb = kb_service.assert_kb_access(kb_id, current_admin, require_write=True)
+        resolved_kb = kb["kb_id"]
+        try:
+            target_dir = UPLOAD_DIR if resolved_kb == DEFAULT_KB_ID else (UPLOAD_DIR / resolved_kb)
+            file_path = resolve_confined_path(target_dir, filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        os.makedirs(target_dir, exist_ok=True)
         file_size = await _write_upload_atomically(file, file_path, MAX_DOCUMENT_UPLOAD_BYTES)
 
         if sync:
@@ -387,6 +500,7 @@ async def upload_document(
                 ingestion_service.run_ingestion_sync,
                 file_path,
                 filename,
+                kb_id=resolved_kb,
                 file_size=file_size,
                 created_by=current_admin.username,
                 contextual_enabled=contextual,
@@ -400,9 +514,10 @@ async def upload_document(
                 filename=filename,
                 chunks_processed=int(job.get("leaf_chunks", 0)),
                 message=(
-                    f"成功上传并处理 {filename}，叶子分块 {job.get('leaf_chunks', 0)} 个，"
-                    f"父级分块 {job.get('parent_chunks', 0)} 个"
+                    f"成功上传并处理 {filename}（知识库 {resolved_kb}），"
+                    f"叶子分块 {job.get('leaf_chunks', 0)} 个，父级分块 {job.get('parent_chunks', 0)} 个"
                 ),
+                kb_id=resolved_kb,
                 job_id=job.get("job_id"),
                 status=job.get("status", "completed"),
                 file_hash=job.get("file_hash"),
@@ -413,6 +528,7 @@ async def upload_document(
             ingestion_service.enqueue_ingestion,
             file_path,
             filename,
+            kb_id=resolved_kb,
             file_size=file_size,
             created_by=current_admin.username,
             contextual_enabled=contextual,
@@ -420,7 +536,8 @@ async def upload_document(
         return DocumentUploadResponse(
             filename=filename,
             chunks_processed=0,
-            message=f"文档 {filename} 已提交后台异步入库队列（任务 {job['job_id'][:8]}）",
+            message=f"文档 {filename} 已提交后台异步入库队列（知识库 {resolved_kb} · 任务 {job['job_id'][:8]}）",
+            kb_id=resolved_kb,
             job_id=job["job_id"],
             status=job["status"],
             file_hash=job.get("file_hash"),
@@ -458,23 +575,38 @@ async def get_ingestion_job(job_id: str, _: User = Depends(require_admin)):
 
 
 @router.delete("/documents/{filename}", response_model=DocumentDeleteResponse)
-async def delete_document(filename: str, _: User = Depends(require_admin)):
+async def delete_document(
+    filename: str,
+    kb_id: str = Query(DEFAULT_KB_ID, description="所属知识库 ID"),
+    current_admin: User = Depends(require_admin),
+):
     try:
         try:
             safe_filename = sanitize_filename(filename)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+        kb = kb_service.assert_kb_access(kb_id, current_admin, require_write=True)
+        resolved_kb = kb["kb_id"]
+
         milvus_manager.init_collection()
 
-        _remove_bm25_stats_for_filename(safe_filename)
-        result = milvus_manager.delete_by_filename(safe_filename)
-        parent_chunk_store.delete_by_filename(safe_filename)
+        _remove_bm25_stats_for_filename(safe_filename, kb_id=resolved_kb)
+        try:
+            result = milvus_manager.delete_by_filename(safe_filename, kb_id=resolved_kb)
+        except TypeError:
+            result = milvus_manager.delete_by_filename(safe_filename)
+        try:
+            parent_chunk_store.delete_by_filename(safe_filename, kb_id=resolved_kb)
+        except TypeError:
+            parent_chunk_store.delete_by_filename(safe_filename)
+
+        semantic_cache.invalidate_kb(resolved_kb)
 
         return DocumentDeleteResponse(
             filename=safe_filename,
             chunks_deleted=result.get("delete_count", 0) if isinstance(result, dict) else 0,
-            message=f"成功删除文档 {safe_filename} 的向量数据（本地文件保留）",
+            message=f"成功删除知识库 {resolved_kb} 中文档 {safe_filename} 的向量数据并已刷新语义缓存",
         )
     except HTTPException:
         raise

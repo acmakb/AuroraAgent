@@ -1807,3 +1807,147 @@ textarea {
     gap: 10px;
     margin-top: 12px;
 }
+
+/* P3: Multi-KB Selector, Latency Waterfall Bars & Observability Dashboard */
+.kb-selector-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.05);
+    color: #334155;
+    font-size: 0.82rem;
+    margin-right: 8px;
+}
+
+.kb-selector {
+    border: none;
+    background: transparent;
+    color: #1e293b;
+    font-weight: 600;
+    font-size: 0.82rem;
+    outline: none;
+    cursor: pointer;
+}
+
+.kb-create-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.kb-input {
+    flex: 1;
+    min-width: 160px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    font-size: 0.86rem;
+}
+
+.kb-public-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.84rem;
+    color: #334155;
+}
+
+.kb-active-card {
+    border: 1.5px solid #2563eb !important;
+    background: #eff6ff !important;
+}
+
+.metrics-toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.metrics-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.kpi-card {
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.kpi-card.kpi-highlight {
+    background: linear-gradient(135deg, #eff6ff, #ecfeff);
+    border-color: rgba(37, 99, 235, 0.35);
+}
+
+.kpi-label {
+    font-size: 0.8rem;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.kpi-value {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.kpi-sub {
+    font-size: 0.76rem;
+    color: #475569;
+    margin-top: 4px;
+}
+
+.telemetry-pill {
+    margin-top: 8px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.04);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #334155;
+    font-size: 0.8rem;
+    width: 100%;
+    max-width: 640px;
+}
+
+.telemetry-pill.telemetry-cache-hit {
+    background: rgba(14, 165, 233, 0.1);
+    border-color: rgba(14, 165, 233, 0.35);
+    color: #0369a1;
+    font-weight: 600;
+}
+
+.waterfall-bars {
+    display: flex;
+    gap: 3px;
+    margin-top: 6px;
+    width: 100%;
+    min-height: 20px;
+}
+
+.waterfall-seg {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wf-cache_lookup_ms { background: #0ea5e9; }
+.wf-intent_router_ms { background: #8b5cf6; }
+.wf-specialist_exec_ms { background: #2563eb; }
+.wf-synthesize_ms { background: #10b981; }
+.wf-citation_verify_ms { background: #f59e0b; }

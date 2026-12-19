@@ -32,6 +32,13 @@ class FakeCache:
     def delete(self, key: str) -> None:
         self.store.pop(key, None)
 
+    def delete_pattern(self, pattern: str) -> None:
+        import fnmatch
+
+        to_remove = [k for k in self.store if fnmatch.fnmatch(k, pattern)]
+        for k in to_remove:
+            self.store.pop(k, None)
+
     def clear(self) -> None:
         self.store.clear()
 
@@ -42,6 +49,7 @@ def isolated_db(monkeypatch, tmp_path):
     import agent as agent_module
     import database as database_module
     import models  # noqa: F401
+    import semantic_cache as semcache_module
 
     db_file = tmp_path / "aurora_test.db"
     engine = create_engine(
@@ -56,12 +64,26 @@ def isolated_db(monkeypatch, tmp_path):
         expire_on_commit=False,
     )
     database_module.Base.metadata.create_all(bind=engine)
+    # Seed default KB in isolated test DB
+    _db = TestingSessionLocal()
+    _db.add(
+        models.KnowledgeBase(
+            kb_id="default",
+            name="默认知识库",
+            description="Test default KB",
+            owner_username="system",
+            is_public=True,
+        )
+    )
+    _db.commit()
+    _db.close()
 
     fake_cache = FakeCache()
     monkeypatch.setattr(database_module, "engine", engine)
     monkeypatch.setattr(database_module, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(agent_module, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(agent_module, "cache", fake_cache)
+    monkeypatch.setattr(semcache_module.semantic_cache, "_cache", fake_cache)
 
     yield {
         "engine": engine,

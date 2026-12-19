@@ -23,6 +23,16 @@ createApp({
             mcpServers: [],
             mcpLoading: false,
             requireHitlApproval: false,
+            knowledgeBases: [{ kb_id: 'default', name: '默认知识库', document_count: 0, chunk_count: 0, is_public: true }],
+            selectedKbId: 'default',
+            adminKbId: 'default',
+            newKbForm: {
+                name: '',
+                description: '',
+                is_public: true
+            },
+            metricsSummary: null,
+            metricsLoading: false,
             selectedFile: null,
             isUploading: false,
             uploadProgress: '',
@@ -53,6 +63,7 @@ createApp({
         if (this.token) {
             try {
                 await this.fetchMe();
+                await this.loadKnowledgeBases();
             } catch (_) {
                 this.handleLogout();
             }
@@ -299,6 +310,7 @@ createApp({
                 this.pendingChatFiles = [];
                 this.sessionId = `session_${Date.now()}`;
                 this.activeNav = 'newChat';
+                await this.loadKnowledgeBases();
             } catch (error) {
                 alert(error.message);
             } finally {
@@ -469,6 +481,7 @@ createApp({
                 const formData = new FormData();
                 formData.append('message', text);
                 formData.append('session_id', this.sessionId);
+                formData.append('kb_id', this.selectedKbId || 'default');
                 formData.append('require_approval', this.requireHitlApproval ? 'true' : 'false');
                 files.forEach(file => {
                     formData.append('files', file);
@@ -718,6 +731,141 @@ createApp({
             }
         },
 
+        handleMetrics() {
+            if (!this.isAuthenticated) return;
+            this.activeNav = 'metrics';
+            this.showHistorySidebar = false;
+            this.loadMetrics();
+        },
+
+        async loadMetrics() {
+            this.metricsLoading = true;
+            try {
+                const response = await this.authFetch('/metrics/summary?limit=20');
+                if (!response.ok) return;
+                this.metricsSummary = await response.json();
+            } catch (_) {
+                // Non-fatal
+            } finally {
+                this.metricsLoading = false;
+            }
+        },
+
+        async clearSemanticCache(kbId = 'all') {
+            if (!confirm('确定要清空 Redis 语义缓存吗？')) return;
+            try {
+                const response = await this.authFetch(`/cache/semantic?kb_id=${encodeURIComponent(kbId)}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || '清理失败');
+                alert(data.message || '已清空缓存');
+                await this.loadMetrics();
+            } catch (error) {
+                alert(`清理缓存失败：${error.message}`);
+            }
+        },
+
+        async loadKnowledgeBases() {
+            try {
+                const response = await this.authFetch('/kbs');
+                if (!response.ok) return;
+                const data = await response.json();
+                if (Array.isArray(data.knowledge_bases) && data.knowledge_bases.length) {
+                    this.knowledgeBases = data.knowledge_bases;
+                    if (!this.knowledgeBases.some(k => k.kb_id === this.selectedKbId)) {
+                        this.selectedKbId = 'default';
+                    }
+                    if (!this.knowledgeBases.some(k => k.kb_id === this.adminKbId)) {
+                        this.adminKbId = 'default';
+                    }
+                }
+            } catch (_) {
+                // Non-fatal
+            }
+        },
+
+        selectAdminKb(kbId) {
+            this.adminKbId = kbId || 'default';
+            this.loadDocuments();
+        },
+
+        async createKnowledgeBase() {
+            const name = (this.newKbForm.name || '').trim();
+            if (!name) {
+                alert('请输入知识库名称');
+                return;
+            }
+            try {
+                const response = await this.authFetch('/kbs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        description: (this.newKbForm.description || '').trim(),
+                        is_public: !!this.newKbForm.is_public
+                    })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || '创建失败');
+                this.newKbForm.name = '';
+                this.newKbForm.description = '';
+                await this.loadKnowledgeBases();
+                this.adminKbId = data.kb_id;
+                await this.loadDocuments();
+            } catch (error) {
+                alert(`创建知识库失败：${error.message}`);
+            }
+        },
+
+        async deleteKnowledgeBase(kbId) {
+            if (!confirm(`确定要删除知识库 "${kbId}" 及其下全部文档向量吗？`)) return;
+            try {
+                const response = await this.authFetch(`/kbs/${encodeURIComponent(kbId)}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || '删除失败');
+                alert(data.message || '知识库已删除');
+                this.adminKbId = 'default';
+                await this.loadKnowledgeBases();
+                await this.loadDocuments();
+            } catch (error) {
+                alert(`删除知识库失败：${error.message}`);
+            }
+        },
+
+        formatLatency(ms) {
+            const val = Number(ms || 0);
+            if (!Number.isFinite(val) || val <= 0) return '0 ms';
+            if (val >= 1000) return `${(val / 1000).toFixed(2)} s`;
+            return `${val.toFixed(0)} ms`;
+        },
+
+        buildWaterfallSegments(stageTimings, totalMs) {
+            const order = [
+                ['cache_lookup_ms', '缓存'],
+                ['intent_router_ms', '路由'],
+                ['specialist_exec_ms', '检索/MCP'],
+                ['synthesize_ms', '合成'],
+                ['citation_verify_ms', '核验']
+            ];
+            const items = [];
+            let sum = 0;
+            for (const [key, label] of order) {
+                const v = Number(stageTimings?.[key] || 0);
+                if (v > 0) {
+                    items.push({ key, label, ms: Math.round(v) });
+                    sum += v;
+                }
+            }
+            const denom = Math.max(sum, Number(totalMs || 0), 1);
+            return items.map(it => ({
+                ...it,
+                pct: Math.max(8, Math.round((it.ms / denom) * 100))
+            }));
+        },
+
         handleSettings() {
             if (!this.isAdmin) {
                 alert('仅管理员可访问文档管理');
@@ -725,6 +873,7 @@ createApp({
             }
             this.activeNav = 'settings';
             this.showHistorySidebar = false;
+            this.loadKnowledgeBases();
             this.loadDocuments();
             this.loadIngestionJobs();
             this.loadMcpServers(false);
@@ -802,7 +951,7 @@ createApp({
         async loadDocuments() {
             this.documentsLoading = true;
             try {
-                const response = await this.authFetch('/documents');
+                const response = await this.authFetch(`/documents?kb_id=${encodeURIComponent(this.adminKbId || 'default')}`);
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
                     throw new Error(data.detail || 'Failed to load documents');
@@ -837,7 +986,7 @@ createApp({
                 const formData = new FormData();
                 formData.append('file', this.selectedFile);
 
-                const response = await this.authFetch('/documents/upload', {
+                const response = await this.authFetch(`/documents/upload?kb_id=${encodeURIComponent(this.adminKbId || 'default')}`, {
                     method: 'POST',
                     body: formData
                 });
@@ -880,7 +1029,7 @@ createApp({
             }
 
             try {
-                const response = await this.authFetch(`/documents/${encodeURIComponent(filename)}`, {
+                const response = await this.authFetch(`/documents/${encodeURIComponent(filename)}?kb_id=${encodeURIComponent(this.adminKbId || 'default')}`, {
                     method: 'DELETE'
                 });
 

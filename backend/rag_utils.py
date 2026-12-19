@@ -251,13 +251,20 @@ def step_back_expand(query: str) -> dict:
     }
 
 
-def _build_retrieve_filter(filename_filter: Optional[str] = None) -> tuple[str, Optional[dict]]:
+def _build_retrieve_filter(
+    filename_filter: Optional[str] = None,
+    kb_id: Optional[str] = None,
+) -> tuple[str, Optional[dict]]:
+    clauses = [f"chunk_level == {LEAF_RETRIEVE_LEVEL}"]
+    params: dict[str, Any] = {}
+    if kb_id:
+        kb_expr, kb_params = _milvus_manager.build_kb_filter(kb_id)
+        clauses.append(kb_expr)
+        params.update(kb_params)
     if filename_filter:
-        return (
-            f"chunk_level == {LEAF_RETRIEVE_LEVEL} and filename == {{filename}}",
-            {"filename": filename_filter},
-        )
-    return f"chunk_level == {LEAF_RETRIEVE_LEVEL}", None
+        clauses.append("filename == {filename}")
+        params["filename"] = filename_filter
+    return " and ".join(clauses), (params or None)
 
 
 def _recall_candidates(
@@ -326,6 +333,7 @@ def retrieve_documents(
     rerank_provider: Optional[str] = None,
     candidate_k: Optional[int] = None,
     filename_filter: Optional[str] = None,
+    kb_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Corrected industrial RAG retrieval pipeline:
@@ -341,7 +349,7 @@ def retrieve_documents(
     merge_pool_k = max(top_k * 3, 15)
     requested_mode = (retrieval_mode or "hybrid").strip().lower()
     effective_rerank_query = (rerank_query or query or "").strip()
-    filter_expr, filter_params = _build_retrieve_filter(filename_filter)
+    filter_expr, filter_params = _build_retrieve_filter(filename_filter, kb_id=kb_id)
 
     try:
         recalled, actual_mode, native_bm25 = _recall_candidates(
@@ -374,6 +382,7 @@ def retrieve_documents(
             **rerank_meta,
             **merge_meta,
             "retrieval_mode": actual_mode,
+            "kb_id": kb_id or "default",
             "native_bm25": native_bm25,
             "candidate_k": resolved_candidate_k,
             "leaf_retrieve_level": LEAF_RETRIEVE_LEVEL,

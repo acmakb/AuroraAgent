@@ -25,6 +25,7 @@ _RETRIEVE_OUTPUT_FIELDS = [
     "root_chunk_id",
     "chunk_level",
     "chunk_idx",
+    "kb_id",
 ]
 
 _LEGACY_OUTPUT_FIELDS = [
@@ -115,8 +116,28 @@ class MilvusManager:
             "root_chunk_id": payload.get("root_chunk_id", ""),
             "chunk_level": payload.get("chunk_level", 0),
             "chunk_idx": payload.get("chunk_idx", 0),
+            "kb_id": payload.get("kb_id") or "default",
             "score": float(hit.get("distance", 0.0) or 0.0),
         }
+
+    def has_explicit_kb_field(self) -> bool:
+        """Check whether `kb_id` is a first-class schema field (vs dynamic field on legacy collections)."""
+        def _check(client: MilvusClient) -> bool:
+            if not hasattr(client, "has_collection") or not hasattr(client, "describe_collection"):
+                return True
+            if not client.has_collection(self.collection_name):
+                return True
+            desc = client.describe_collection(self.collection_name) or {}
+            return any(f.get("name") == "kb_id" for f in (desc.get("fields") or []))
+
+        return bool(self._run_with_reconnect(_check))
+
+    def build_kb_filter(self, kb_id: Optional[str]) -> tuple[str, dict]:
+        """Build a parameterized tenant isolation filter expression for `kb_id`."""
+        resolved = (kb_id or "default").strip() or "default"
+        if resolved == "default" and not self.has_explicit_kb_field():
+            return "((kb_id == {kb_id}) or (not exists kb_id))", {"kb_id": resolved}
+        return "kb_id == {kb_id}", {"kb_id": resolved}
 
     def supports_native_bm25(self, refresh: bool = False) -> bool:
         """Detect whether the active collection uses Milvus 2.5 native FunctionType.BM25."""
@@ -174,7 +195,8 @@ class MilvusManager:
                     analyzer_params={"type": self.bm25_analyzer_type},
                 )
 
-                # Metadata & 3-level Auto-merging hierarchy
+                # Metadata & 3-level Auto-merging hierarchy + Multi-KB tenant isolation
+                schema.add_field("kb_id", DataType.VARCHAR, max_length=64, default_value="default")
                 schema.add_field("filename", DataType.VARCHAR, max_length=255)
                 schema.add_field("file_type", DataType.VARCHAR, max_length=50)
                 schema.add_field("file_path", DataType.VARCHAR, max_length=1024)
@@ -292,12 +314,33 @@ class MilvusManager:
         self,
         filename: str,
         output_fields: list[str] | None = None,
+        kb_id: Optional[str] = None,
     ) -> list:
-        """使用参数化过滤表达式按文件名安全查询分块。"""
+        """使用参数化过滤表达式按文件名（及可选 kb_id）安全查询分块。"""
+        if kb_id:
+            kb_expr, kb_params = self.build_kb_filter(kb_id)
+            return self.query_all(
+                filter_expr=f"filename == {{filename}} and {kb_expr}",
+                filter_params={"filename": filename, **kb_params},
+                output_fields=output_fields,
+            )
         return self.query_all(
             filter_expr="filename == {filename}",
             filter_params={"filename": filename},
             output_fields=output_fields,
+        )
+
+    def query_by_kb(
+        self,
+        kb_id: str = "default",
+        output_fields: list[str] | None = None,
+    ) -> list:
+        """按知识库 ID 安全分页拉取分块。"""
+        kb_expr, kb_params = self.build_kb_filter(kb_id)
+        return self.query_all(
+            filter_expr=kb_expr,
+            filter_params=kb_params,
+            output_fields=output_fields or ["filename", "file_type", "kb_id"],
         )
 
     def get_chunks_by_ids(self, chunk_ids: list[str]) -> list[dict]:
@@ -464,12 +507,23 @@ class MilvusManager:
             )
         )
 
-    def delete_by_filename(self, filename: str):
-        """使用参数化过滤表达式按文件名安全删除分块。"""
+    def delete_by_filename(self, filename: str, kb_id: Optional[str] = None):
+        """使用参数化过滤表达式按文件名（及可选 kb_id）安全删除分块。"""
+        if kb_id:
+            kb_expr, kb_params = self.build_kb_filter(kb_id)
+            return self.delete(
+                filter_expr=f"filename == {{filename}} and {kb_expr}",
+                filter_params={"filename": filename, **kb_params},
+            )
         return self.delete(
             filter_expr="filename == {filename}",
             filter_params={"filename": filename},
         )
+
+    def delete_by_kb(self, kb_id: str):
+        """按知识库 ID 参数化删除该知识库下全部向量分块。"""
+        kb_expr, kb_params = self.build_kb_filter(kb_id)
+        return self.delete(filter_expr=kb_expr, filter_params=kb_params)
 
     def has_collection(self) -> bool:
         """检查集合是否存在"""

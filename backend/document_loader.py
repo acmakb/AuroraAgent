@@ -37,8 +37,15 @@ class DocumentLoader:
         )
 
     @staticmethod
-    def _build_chunk_id(filename: str, page_number: int, level: int, index: int) -> str:
-        return f"{filename}::p{page_number}::l{level}::{index}"
+    def _build_chunk_id(
+        filename: str,
+        page_number: int,
+        level: int,
+        index: int,
+        kb_id: str = "default",
+    ) -> str:
+        prefix = "" if not kb_id or kb_id == "default" else f"{kb_id}::"
+        return f"{prefix}{filename}::p{page_number}::l{level}::{index}"
 
     def _split_page_to_three_levels(
         self,
@@ -52,6 +59,7 @@ class DocumentLoader:
         root_chunks: List[Dict] = []
         page_number = int(base_doc.get("page_number", 0))
         filename = base_doc["filename"]
+        kb_id = base_doc.get("kb_id") or "default"
 
         level_1_docs = self._splitter_level_1.create_documents([text], [base_doc])
         level_1_counter = 0
@@ -62,7 +70,7 @@ class DocumentLoader:
             level_1_text = (level_1_doc.page_content or "").strip()
             if not level_1_text:
                 continue
-            level_1_id = self._build_chunk_id(filename, page_number, 1, level_1_counter)
+            level_1_id = self._build_chunk_id(filename, page_number, 1, level_1_counter, kb_id=kb_id)
             level_1_counter += 1
 
             level_1_chunk = {
@@ -82,7 +90,7 @@ class DocumentLoader:
                 level_2_text = (level_2_doc.page_content or "").strip()
                 if not level_2_text:
                     continue
-                level_2_id = self._build_chunk_id(filename, page_number, 2, level_2_counter)
+                level_2_id = self._build_chunk_id(filename, page_number, 2, level_2_counter, kb_id=kb_id)
                 level_2_counter += 1
 
                 level_2_chunk = {
@@ -102,7 +110,7 @@ class DocumentLoader:
                     level_3_text = (level_3_doc.page_content or "").strip()
                     if not level_3_text:
                         continue
-                    level_3_id = self._build_chunk_id(filename, page_number, 3, level_3_counter)
+                    level_3_id = self._build_chunk_id(filename, page_number, 3, level_3_counter, kb_id=kb_id)
                     level_3_counter += 1
                     root_chunks.append({
                         **base_doc,
@@ -117,11 +125,12 @@ class DocumentLoader:
 
         return root_chunks
 
-    def load_document(self, file_path: str, filename: str) -> list[dict]:
+    def load_document(self, file_path: str, filename: str, kb_id: str = "default") -> list[dict]:
         """
         加载单个文档并分片
         :param file_path: 文件路径
         :param filename: 文件名
+        :param kb_id: 所属知识库 ID（用于多租户隔离）
         :return: 分片后的文档列表
         """
         file_lower = filename.lower()
@@ -144,6 +153,7 @@ class DocumentLoader:
             page_global_chunk_idx = 0
             for doc in raw_docs:
                 base_doc = {
+                    "kb_id": kb_id or "default",
                     "filename": filename,
                     "file_path": file_path,
                     "file_type": doc_type,

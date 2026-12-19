@@ -44,10 +44,16 @@ class RedisCache:
 
     def delete_pattern(self, pattern: str) -> None:
         try:
+            client = self._get_client()
             full_pattern = self._key(pattern)
-            keys = self._get_client().keys(full_pattern)
-            if keys:
-                self._get_client().delete(*keys)
+            batch = []
+            for key in client.scan_iter(match=full_pattern, count=200):
+                batch.append(key)
+                if len(batch) >= 200:
+                    client.delete(*batch)
+                    batch.clear()
+            if batch:
+                client.delete(*batch)
         except Exception:
             return
 

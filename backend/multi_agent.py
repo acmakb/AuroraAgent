@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from typing import Any, List, Literal, Optional, TypedDict
 
 from dotenv import load_dotenv
@@ -117,6 +118,7 @@ class MultiAgentState(TypedDict, total=False):
     human_timestamp: str
     user_id: str
     session_id: str
+    kb_id: str
     thread_id: str
     has_attachments: bool
     attachments_info: List[dict]
@@ -135,6 +137,8 @@ class MultiAgentState(TypedDict, total=False):
     evidence_text: str
     citations: List[dict]
     rag_trace: dict
+    stage_timings_ms: dict
+    usage_tokens: dict
     final_answer: str
     verification: Optional[dict]
 
@@ -282,12 +286,15 @@ class AuroraMultiAgentOrchestrator:
         self._rag_runner = rag_runner
         self.graph = self._build_graph()
 
-    def _run_rag(self, query: str) -> dict:
+    def _run_rag(self, query: str, kb_id: str = "default") -> dict:
         if self._rag_runner is not None:
-            return self._rag_runner(query)
+            try:
+                return self._rag_runner(query, kb_id=kb_id)
+            except TypeError:
+                return self._rag_runner(query)
         from rag_pipeline import run_rag_graph
 
-        return run_rag_graph(query)
+        return run_rag_graph(query, retrieval_overrides={"kb_id": kb_id or "default"})
 
     def _should_trigger_hitl(self, state: MultiAgentState) -> bool:
         if state.get("require_approval"):
@@ -300,14 +307,17 @@ class AuroraMultiAgentOrchestrator:
         return state.get("web_mode") == "webpage"
 
     def _intent_router_node(self, state: MultiAgentState) -> MultiAgentState:
+        t0 = time.perf_counter()
         query = (state.get("user_query") or "").strip()
         has_attachments = bool(state.get("has_attachments"))
         emit_rag_step("🧭", "Multi-Agent 意图路由分析", query[:60])
 
+        timings = dict(state.get("stage_timings_ms") or {})
         fast = _heuristic_route(query, has_attachments)
         if fast is not None:
+            timings["intent_router_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
             emit_rag_step("🧭", f"路由决策 → {fast['route']}", fast["route_reason"][:80])
-            return fast
+            return {**fast, "stage_timings_ms": timings}
 
         # LLM structured intent routing
         route = "direct_chat"
@@ -337,6 +347,7 @@ class AuroraMultiAgentOrchestrator:
             except Exception as exc:
                 logger.debug("LLM intent router fell back to direct_chat: %s", exc)
 
+        timings["intent_router_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         emit_rag_step("🧭", f"路由决策 → {route}", reason[:80])
         return {
             "route": route,
@@ -344,11 +355,14 @@ class AuroraMultiAgentOrchestrator:
             "target_url": "",
             "weather_location": weather_location,
             "route_reason": reason,
+            "stage_timings_ms": timings,
         }
 
     def _knowledge_expert_node(self, state: MultiAgentState) -> MultiAgentState:
+        t0 = time.perf_counter()
         query = state.get("user_query") or ""
-        rag_result = self._run_rag(query)
+        kb_id = (state.get("kb_id") or "default").strip() or "default"
+        rag_result = self._run_rag(query, kb_id=kb_id)
         docs = rag_result.get("docs") or []
         rag_trace = dict(rag_result.get("rag_trace") or {})
 
@@ -366,6 +380,7 @@ class AuroraMultiAgentOrchestrator:
                     "source_type": "kb",
                     "title": filename,
                     "filename": filename,
+                    "kb_id": doc.get("kb_id") or kb_id,
                     "page_number": page,
                     "url": "",
                     "excerpt": excerpt,
@@ -380,14 +395,19 @@ class AuroraMultiAgentOrchestrator:
             body = f"{prefix}\n{text}" if prefix and not text.startswith(prefix) else text
             evidence_blocks.append(f"[{idx}] 来源：{filename}（{page_label}）\n{body}")
 
+        timings = dict(state.get("stage_timings_ms") or {})
+        timings["specialist_exec_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
         rag_trace.update(
             {
                 "tool_used": True,
                 "tool_name": "search_knowledge_base",
+                "kb_id": kb_id,
                 "agent_architecture": "langgraph_multi_agent",
                 "route": "knowledge_base",
                 "route_reason": state.get("route_reason", ""),
                 "citations": citations,
+                "stage_timings_ms": timings,
             }
         )
         turn_ctx = get_current_turn_context()
@@ -395,7 +415,7 @@ class AuroraMultiAgentOrchestrator:
             turn_ctx.merge_rag_context({"rag_trace": rag_trace})
             turn_ctx.record_tool_call(
                 "search_knowledge_base",
-                input_summary=query[:120],
+                input_summary=f"[{kb_id}] {query[:100]}",
                 output_summary=f"{len(docs)} retrieved chunk(s)",
             )
 
@@ -403,6 +423,7 @@ class AuroraMultiAgentOrchestrator:
             "citations": citations,
             "evidence_text": "\n\n---\n\n".join(evidence_blocks),
             "rag_trace": rag_trace,
+            "stage_timings_ms": timings,
         }
 
     def _hitl_approval_gate_node(self, state: MultiAgentState) -> MultiAgentState:
@@ -453,6 +474,7 @@ class AuroraMultiAgentOrchestrator:
         }
 
     def _web_research_expert_node(self, state: MultiAgentState) -> MultiAgentState:
+        t0 = time.perf_counter()
         query = state.get("user_query") or ""
         web_mode = state.get("web_mode") or "search"
         target_url = state.get("target_url") or ""
@@ -615,6 +637,8 @@ class AuroraMultiAgentOrchestrator:
             if not results and not res.get("ok"):
                 evidence_blocks.append(f"联网搜索失败：{res.get('error', 'unknown error')}")
 
+        timings = dict(state.get("stage_timings_ms") or {})
+        timings["specialist_exec_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         rag_trace.update(
             {
                 "mcp_used": mcp_used,
@@ -622,6 +646,7 @@ class AuroraMultiAgentOrchestrator:
                 "mcp_tool": mcp_tool_name,
                 "mcp_latency_ms": res.get("mcp_latency_ms") if isinstance(res, dict) else None,
                 "citations": citations,
+                "stage_timings_ms": timings,
             }
         )
         turn_ctx = get_current_turn_context()
@@ -638,6 +663,7 @@ class AuroraMultiAgentOrchestrator:
             "citations": citations,
             "evidence_text": "\n\n---\n\n".join(evidence_blocks),
             "rag_trace": rag_trace,
+            "stage_timings_ms": timings,
         }
 
     def _weather_expert_node(self, state: MultiAgentState) -> MultiAgentState:
@@ -747,7 +773,9 @@ class AuroraMultiAgentOrchestrator:
         }
 
     async def _synthesize_node(self, state: MultiAgentState) -> MultiAgentState:
+        t0 = time.perf_counter()
         route = state.get("route") or "direct_chat"
+        kb_id = (state.get("kb_id") or "default").strip() or "default"
         evidence_text = (state.get("evidence_text") or "").strip()
         citations = state.get("citations") or []
         history = list(state.get("messages") or [])
@@ -767,8 +795,6 @@ class AuroraMultiAgentOrchestrator:
             system_lines.append("\n=== CONTEXT NOTE ===\n" + evidence_text)
 
         prompt_messages: List[Any] = [SystemMessage(content="\n".join(system_lines))]
-        # Keep conversation history; if attachment_analyst already placed structured evidence in system prompt,
-        # pass clean user question on the final human turn to avoid duplicating attachment payloads.
         if route == "attachment_analyst" and history and getattr(history[-1], "type", "") == "human":
             prompt_messages.extend(history[:-1])
             prompt_messages.append(
@@ -781,6 +807,8 @@ class AuroraMultiAgentOrchestrator:
             prompt_messages.extend(history)
 
         answer_parts: List[str] = []
+        input_tokens = 0
+        output_tokens = 0
         async for chunk in self.llm.astream(prompt_messages):
             content = getattr(chunk, "content", "")
             if isinstance(content, str):
@@ -791,28 +819,46 @@ class AuroraMultiAgentOrchestrator:
                         answer_parts.append(block)
                     elif isinstance(block, dict) and block.get("type") == "text":
                         answer_parts.append(str(block.get("text", "")))
+            usage = getattr(chunk, "usage_metadata", None)
+            if isinstance(usage, dict):
+                input_tokens = max(input_tokens, int(usage.get("input_tokens") or 0))
+                output_tokens = max(output_tokens, int(usage.get("output_tokens") or 0))
         answer_text = "".join(answer_parts)
+
+        timings = dict(state.get("stage_timings_ms") or {})
+        timings["synthesize_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        usage_tokens = {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+        }
 
         rag_trace = dict(state.get("rag_trace") or {})
         if not rag_trace:
             rag_trace = {
                 "tool_used": False,
                 "tool_name": "direct_chat",
+                "kb_id": kb_id,
                 "agent_architecture": "langgraph_multi_agent",
                 "route": route,
                 "route_reason": state.get("route_reason", ""),
                 "citations": [],
             }
-            turn_ctx = get_current_turn_context()
-            if turn_ctx is not None:
-                turn_ctx.merge_rag_context({"rag_trace": rag_trace})
+        rag_trace["kb_id"] = kb_id
+        rag_trace["stage_timings_ms"] = timings
+        rag_trace["usage_tokens"] = usage_tokens
+        turn_ctx = get_current_turn_context()
+        if turn_ctx is not None:
+            turn_ctx.merge_rag_context({"rag_trace": rag_trace})
 
         return {
             "final_answer": answer_text,
             "rag_trace": rag_trace,
+            "stage_timings_ms": timings,
+            "usage_tokens": usage_tokens,
         }
 
     def _citation_verifier_node(self, state: MultiAgentState) -> MultiAgentState:
+        t0 = time.perf_counter()
         citations = state.get("citations") or []
         answer = state.get("final_answer") or ""
         if not citations or not answer.strip():
@@ -869,6 +915,9 @@ class AuroraMultiAgentOrchestrator:
             "verdict": verdict,
         }
 
+        timings = dict(state.get("stage_timings_ms") or {})
+        timings["citation_verify_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
         emit_rag_step(
             "🛡️",
             "Self-RAG 引用核验完成",
@@ -878,6 +927,7 @@ class AuroraMultiAgentOrchestrator:
         rag_trace = dict(state.get("rag_trace") or {})
         rag_trace["citations"] = citations
         rag_trace["verification"] = verification
+        rag_trace["stage_timings_ms"] = timings
 
         turn_ctx = get_current_turn_context()
         if turn_ctx is not None:
@@ -886,6 +936,7 @@ class AuroraMultiAgentOrchestrator:
         return {
             "verification": verification,
             "rag_trace": rag_trace,
+            "stage_timings_ms": timings,
         }
 
     def _build_graph(self):

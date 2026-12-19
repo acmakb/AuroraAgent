@@ -29,6 +29,7 @@ class CurrentUserResponse(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = "default_session"
+    kb_id: Optional[str] = "default"
     require_approval: Optional[bool] = False
 
 
@@ -126,6 +127,12 @@ class RagTrace(BaseModel):
     mcp_latency_ms: Optional[float] = None
     hitl_triggered: Optional[bool] = None
     hitl_approved: Optional[bool] = None
+    kb_id: Optional[str] = None
+    cache_hit: Optional[bool] = None
+    cache_match_type: Optional[str] = None
+    cache_similarity: Optional[float] = None
+    stage_timings_ms: Optional[dict] = None
+    telemetry: Optional[dict] = None
     citations: Optional[List[CitationSource]] = None
     verification: Optional[CitationVerification] = None
 
@@ -177,6 +184,7 @@ class DocumentUploadResponse(BaseModel):
     filename: str
     chunks_processed: int
     message: str
+    kb_id: Optional[str] = "default"
     job_id: Optional[str] = None
     status: str = "completed"
     file_hash: Optional[str] = None
@@ -185,6 +193,7 @@ class DocumentUploadResponse(BaseModel):
 
 class IngestionJobInfo(BaseModel):
     job_id: str
+    kb_id: str = "default"
     filename: str
     file_hash: str
     file_size: int
@@ -233,3 +242,63 @@ class MCPServerStatus(BaseModel):
 class MCPServerListResponse(BaseModel):
     enabled: bool
     servers: List[MCPServerStatus]
+
+
+class KnowledgeBaseCreateRequest(BaseModel):
+    name: str
+    description: Optional[str] = ""
+    is_public: Optional[bool] = True
+    kb_id: Optional[str] = None
+
+
+class KnowledgeBaseInfo(BaseModel):
+    kb_id: str
+    name: str
+    description: str = ""
+    owner_username: str
+    is_public: bool = True
+    document_count: int = 0
+    chunk_count: int = 0
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class KnowledgeBaseListResponse(BaseModel):
+    knowledge_bases: List[KnowledgeBaseInfo]
+
+
+class KnowledgeBaseDeleteResponse(BaseModel):
+    kb_id: str
+    chunks_deleted: int
+    message: str
+
+
+class CacheClearResponse(BaseModel):
+    kb_id: str
+    message: str
+
+
+class MetricsSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    total_requests: int
+    cache_hits: int
+    exact_hits: int
+    semantic_hits: int
+    cache_hit_rate: float
+    mcp_calls: int
+    hitl_triggers: int
+    p50_latency_ms: float
+    p95_latency_ms: float
+    avg_cache_miss_latency_ms: float
+    avg_cache_hit_latency_ms: float
+    avg_ttft_ms: float
+    avg_groundedness_score: Optional[float] = None
+    total_input_tokens: int
+    total_output_tokens: int
+    total_tokens: int
+    total_estimated_cost_cny: float
+    route_distribution: dict = {}
+    kb_distribution: dict = {}
+    semantic_cache_live: dict = {}
+    recent_requests: List[dict] = []

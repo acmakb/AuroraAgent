@@ -20,6 +20,7 @@ from milvus_client import MilvusManager
 from milvus_writer import MilvusWriter
 from models import IngestionJob
 from parent_chunk_store import ParentChunkStore
+from semantic_cache import semantic_cache as default_semantic_cache
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,7 @@ class DocumentIngestionService:
     def _serialize_job(job: IngestionJob) -> dict:
         return {
             "job_id": job.job_id,
+            "kb_id": getattr(job, "kb_id", None) or "default",
             "filename": job.filename,
             "file_hash": job.file_hash,
             "file_size": int(job.file_size or 0),
@@ -99,6 +101,7 @@ class DocumentIngestionService:
     def _create_job_record(
         self,
         *,
+        kb_id: str,
         filename: str,
         file_hash: str,
         file_size: int,
@@ -111,6 +114,7 @@ class DocumentIngestionService:
         try:
             job = IngestionJob(
                 job_id=job_id,
+                kb_id=kb_id or "default",
                 filename=filename,
                 file_hash=file_hash,
                 file_size=file_size,
@@ -197,21 +201,29 @@ class DocumentIngestionService:
         file_path: Path,
         filename: str,
         *,
+        kb_id: str = "default",
         contextual_enabled: bool,
         contextual_mode: Optional[str] = None,
     ) -> dict:
-        file_lock = self._get_file_lock(filename)
+        resolved_kb = (kb_id or "default").strip() or "default"
+        file_lock = self._get_file_lock(f"{resolved_kb}:{filename}")
         with file_lock:
             try:
                 self._update_job(
                     job_id,
                     status="parsing",
                     progress=15,
-                    stage_message=f"正在解析文档 {filename} 并生成三级分块...",
+                    stage_message=f"正在解析文档 {filename} 并生成三级分块（知识库: {resolved_kb}）...",
                 )
-                new_docs = self.loader.load_document(str(file_path), filename)
+                try:
+                    new_docs = self.loader.load_document(str(file_path), filename, kb_id=resolved_kb)
+                except TypeError:
+                    # Compatibility for lightweight test doubles with 2-arg load_document(path, filename)
+                    new_docs = self.loader.load_document(str(file_path), filename)
                 if not new_docs:
                     raise ValueError("文档处理失败，未提取到有效文本内容")
+                for d in new_docs:
+                    d.setdefault("kb_id", resolved_kb)
 
                 leaf_count = sum(1 for d in new_docs if int(d.get("chunk_level", 0) or 0) == 3)
                 if leaf_count == 0:
@@ -259,7 +271,9 @@ class DocumentIngestionService:
                 self.milvus_manager.init_collection()
                 if not self.milvus_manager.supports_native_bm25():
                     try:
-                        old_rows = self.milvus_manager.query_by_filename(filename, output_fields=["text"])
+                        old_rows = self.milvus_manager.query_by_filename(
+                            filename, output_fields=["text"], kb_id=resolved_kb
+                        )
                         self.embedding_service.increment_remove_documents(
                             [row.get("text") or "" for row in old_rows]
                         )
@@ -267,10 +281,14 @@ class DocumentIngestionService:
                         pass
 
                 try:
+                    self.milvus_manager.delete_by_filename(filename, kb_id=resolved_kb)
+                except TypeError:
                     self.milvus_manager.delete_by_filename(filename)
                 except Exception:
                     pass
                 try:
+                    self.parent_chunk_store.delete_by_filename(filename, kb_id=resolved_kb)
+                except TypeError:
                     self.parent_chunk_store.delete_by_filename(filename)
                 except Exception:
                     pass
@@ -288,12 +306,18 @@ class DocumentIngestionService:
 
                 self.milvus_writer.write_documents(leaf_docs, progress_callback=_on_write_progress)
 
+                # Invalidate Semantic Cache for this knowledge base so updated content is served immediately
+                try:
+                    default_semantic_cache.invalidate_kb(resolved_kb)
+                except Exception:
+                    pass
+
                 result = self._update_job(
                     job_id,
                     status="completed",
                     progress=100,
                     stage_message=(
-                        f"入库完成：叶子分块 {len(leaf_docs)} 个，父级分块 {len(parent_docs)} 个"
+                        f"入库完成（{resolved_kb}）：叶子分块 {len(leaf_docs)} 个，父级分块 {len(parent_docs)} 个"
                         + ("（已启用 Contextual Retrieval）" if contextual_enabled else "")
                     ),
                     leaf_chunks=len(leaf_docs),
@@ -317,6 +341,7 @@ class DocumentIngestionService:
         file_path: Path | str,
         filename: str,
         *,
+        kb_id: str = "default",
         file_size: Optional[int] = None,
         created_by: str = "admin",
         contextual_enabled: Optional[bool] = None,
@@ -326,11 +351,13 @@ class DocumentIngestionService:
         path_obj = Path(file_path)
         size = file_size if file_size is not None else path_obj.stat().st_size
         file_hash = compute_file_sha256(path_obj)
+        resolved_kb = (kb_id or "default").strip() or "default"
         use_contextual = (
             CONTEXTUAL_RETRIEVAL_ENABLED if contextual_enabled is None else bool(contextual_enabled)
         )
 
         job = self._create_job_record(
+            kb_id=resolved_kb,
             filename=filename,
             file_hash=file_hash,
             file_size=size,
@@ -342,6 +369,7 @@ class DocumentIngestionService:
             job["job_id"],
             path_obj,
             filename,
+            kb_id=resolved_kb,
             contextual_enabled=use_contextual,
             contextual_mode=contextual_mode,
         )
@@ -352,6 +380,7 @@ class DocumentIngestionService:
         file_path: Path | str,
         filename: str,
         *,
+        kb_id: str = "default",
         file_size: Optional[int] = None,
         created_by: str = "admin",
         contextual_enabled: Optional[bool] = None,
@@ -361,10 +390,12 @@ class DocumentIngestionService:
         path_obj = Path(file_path)
         size = file_size if file_size is not None else path_obj.stat().st_size
         file_hash = compute_file_sha256(path_obj)
+        resolved_kb = (kb_id or "default").strip() or "default"
         use_contextual = (
             CONTEXTUAL_RETRIEVAL_ENABLED if contextual_enabled is None else bool(contextual_enabled)
         )
         job = self._create_job_record(
+            kb_id=resolved_kb,
             filename=filename,
             file_hash=file_hash,
             file_size=size,
@@ -375,6 +406,7 @@ class DocumentIngestionService:
             job["job_id"],
             path_obj,
             filename,
+            kb_id=resolved_kb,
             contextual_enabled=use_contextual,
             contextual_mode=contextual_mode,
         )

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -56,6 +56,7 @@ class ParentChunk(Base):
     __tablename__ = "parent_chunks"
 
     chunk_id: Mapped[str] = mapped_column(String(512), primary_key=True)
+    kb_id: Mapped[str] = mapped_column(String(64), default="default", nullable=False, index=True)
     text: Mapped[str] = mapped_column(Text, nullable=False)
     filename: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     file_type: Mapped[str] = mapped_column(String(50), default="", nullable=False)
@@ -68,10 +69,23 @@ class ParentChunk(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
 
 
+class KnowledgeBase(Base):
+    __tablename__ = "knowledge_bases"
+
+    kb_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    description: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    owner_username: Mapped[str] = mapped_column(String(100), default="system", nullable=False, index=True)
+    is_public: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+
+
 class IngestionJob(Base):
     __tablename__ = "ingestion_jobs"
 
     job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kb_id: Mapped[str] = mapped_column(String(64), default="default", nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     file_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False, index=True)
     file_size: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -86,6 +100,32 @@ class IngestionJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RequestTelemetry(Base):
+    __tablename__ = "request_telemetry"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    username: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    kb_id: Mapped[str] = mapped_column(String(64), default="default", nullable=False, index=True)
+    route: Mapped[str] = mapped_column(String(64), default="direct_chat", nullable=False, index=True)
+    cache_hit: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    cache_match_type: Mapped[str] = mapped_column(String(32), default="miss", nullable=False)
+    cache_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mcp_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    hitl_triggered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    groundedness_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    estimated_cost_cny: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    ttft_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    stage_timings_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    query_preview: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False, index=True)
 
 
 class LangGraphCheckpoint(Base):

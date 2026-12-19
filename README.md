@@ -27,14 +27,21 @@ AuroraAgent 是一个基于 **FastAPI + Vue 3 + LangChain / LangGraph + Milvus +
 - **Self-RAG 引用核验 & 可点击 `[1][2]` 原文溯源高亮**：
   - 后端先执行忽略代码块的确定性引用边界审计，再由 Self-RAG 核验节点评估忠实度分数（`groundedness_score`）；前端经 DOMPurify 清洗后通过安全 DOM 遍历将 `[1][2]` 渲染为可点击角标，点击直接高亮滚动定位对应知识库页码原文或网页来源。
 
-### 3. 多轮附件动态上下文工程（Context Engineering）
+### 3. Multi-KB 多租户知识库隔离、Redis 语义缓存与全链路可观测性
+- **多知识库租户隔离（Multi-KB + RBAC）**（[kb_service.py](backend/kb_service.py)）：支持按 `kb_id` 创建公开共享或私有隔离知识库；Milvus 检索/删除采用参数化 `kb_id` 租户过滤（兼容存量动态字段集合），PostgreSQL 父块与入库任务均携带 `kb_id` 命名空间与防冲突主键（`{kb_id}::...`），删除知识库时级联清理 Milvus 向量、PostgreSQL 父块及对应语义缓存。
+- **两级 Redis 语义缓存（Semantic Cache）**（[semantic_cache.py](backend/semantic_cache.py)）：
+  - **L1 精确归一化哈希**（亚毫秒/十毫秒级响应，零向量化开销）+ **L2 `BAAI/bge-m3` 余弦语义匹配**（阈值 `0.85` 经同论文对抗负样本标定）。
+  - 内置高危防护：**按 `kb_id` 隔离命名空间**、拦截实时类问题（天气/新闻/股价/URL）与多轮指代歧义、**仅缓存通过 Self-RAG 核验的知识库回答**，并在文档上传/删除时通过非阻塞 `SCAN` 自动精准失效该知识库缓存。
+- **全链路耗时瀑布与 Token/成本监控看板**（[telemetry.py](backend/telemetry.py)）：逐请求记录 `cache_lookup_ms` / `intent_router_ms` / `specialist_exec_ms` / `synthesize_ms` / `citation_verify_ms`、`TTFT`、真实 `usage_metadata` Token 统计、估算人民币成本与 Self-RAG 忠实度；前端内置独立「监控看板」展示 P50/P95 延迟、语义缓存命中率与每条回复的可视化耗时瀑布条。
+
+### 4. 多轮附件动态上下文工程（Context Engineering）
 - **聊天多附件与动态上下文裁剪**（`backend/chat_attachments.py`）：首轮完整提取多份文本、代码、PDF、Word、Excel 附件并纳入编号引用来源；后续多轮对话自动对历史大附件执行**基于当前提问的按需摘录与无关压缩**，在保留完整数据库历史的同时大幅降低多轮 Token 膨胀与推理延迟。
 
-### 3. 流式交互与全链路可观测性
+### 5. 流式交互与全链路可观测性
 - **SSE 流式输出与即时中断**：基于 `agent.astream(stream_mode="messages")` + `StreamingResponse` 逐 token 推送，配合前端 `AbortController` 与后端 `agent_task.cancel()` 随时终止生成。
-- **实时工具/检索步骤推送**：通过 `asyncio.Queue` + `call_soon_threadsafe` 将同步工具执行进度实时推送至前端思考气泡，并在回复完成后持久化完整 `rag_trace`（召回片段、RRF 名次、Rerank 分数、重写策略、网页/新闻来源）。
+- **实时工具/检索步骤推送**：通过 `asyncio.Queue` + `call_soon_threadsafe` 将同步工具执行进度实时推送至前端思考气泡，并在回复完成后持久化完整 `rag_trace`（召回片段、RRF 名次、Rerank 分数、重写策略、耗时瀑布、网页/新闻来源）。
 
-### 4. 用户认证、权限与存储缓存
+### 6. 用户认证、权限与存储缓存
 - **JWT + RBAC 权限控制**：区分普通用户（`user`）与管理员（`admin`，支持邀请码注册）；普通用户按账号隔离会话历史，管理员负责知识库文档的上传与删除。
 - **密码安全**：默认采用 PBKDF2-SHA256 哈希存储，同时兼容历史 bcrypt 校验。
 - **PostgreSQL + Redis 读写加速**：用户、会话、消息及父级分块持久化至 PostgreSQL，热点会话与父块由 Redis 缓存并在变更时自动失效；超长会话支持自动摘要压缩。
@@ -51,6 +58,9 @@ AuroraAgent/
 │   ├── agent.py               # Multi-Agent 调度入口、ContextVar 流式隔离、HITL 恢复与增量存储
 │   ├── multi_agent.py         # 显式 LangGraph Multi-Agent 状态机、HITL 门控与 Self-RAG 引用核验
 │   ├── checkpointer.py        # PostgreSQL / SQLAlchemy LangGraph 持久化 Checkpointer
+│   ├── kb_service.py          # Multi-KB 多租户知识库管理、RBAC 权限隔离与级联清理
+│   ├── semantic_cache.py      # Redis 两级语义缓存（L1 精确哈希 + L2 BGE-M3 语义匹配 + 自动失效）
+│   ├── telemetry.py           # 全链路节点耗时瀑布、TTFT、Token/成本统计与指标聚合
 │   ├── mcp_tools_server.py    # 独立 MCP 2.4+ 工具与资源服务端（stdio / streamable-http）
 │   ├── mcp_gateway.py         # 配置化 MCP 2.4+ Client 网关（动态发现与 JSON-RPC 调用）
 │   ├── tools.py               # 请求级隔离 TurnExecutionContext 与兼容工具集
@@ -67,22 +77,23 @@ AuroraAgent/
 │   ├── milvus_writer.py       # Contextual 增强分块批量向量化入库
 │   ├── parent_chunk_store.py  # L1/L2 父块存储（PostgreSQL + Redis）
 │   ├── auth.py                # JWT 鉴权、PBKDF2 密码哈希、RBAC 权限校验
-│   ├── database.py            # SQLAlchemy 引擎与建表初始化
-│   ├── models.py              # User / ChatSession / ChatMessage / ParentChunk / IngestionJob 模型
-│   ├── cache.py               # Redis JSON 缓存封装
+│   ├── database.py            # SQLAlchemy 引擎、幂等列迁移与默认知识库初始化
+│   ├── models.py              # User / ChatSession / ChatMessage / ParentChunk / IngestionJob / KnowledgeBase / RequestTelemetry
+│   ├── cache.py               # Redis JSON 缓存与非阻塞 SCAN 模式失效封装
 │   └── schemas.py             # Pydantic 请求与响应模型
 ├── frontend/
-│   ├── index.html             # 极光助手 Vue 3 单页结构（集成 DOMPurify XSS 防护与入库进度条）
-│   ├── script.js              # SSE 流解析、思考状态机、安全 Markdown 渲染、异步入库轮询
-│   └── style.css              # 页面样式
+│   ├── index.html             # 极光助手 Vue 3 单页（DOMPurify 防护、多 KB 切换、HITL 审批、监控看板与耗时瀑布）
+│   ├── script.js              # SSE 流解析、安全可点击 [1][2] 引用、多 KB 管理、异步入库与监控指标轮询
+│   └── style.css              # 页面与瀑布图样式
 ├── eval/
 │   ├── dataset.json           # 18 题多维度黄金评测集（数值超参、架构、消融、跨页可解释性）
 │   ├── run_ablation.py        # 可复现 RAG 消融实验与 LLM-as-a-Judge 评测脚本
-│   └── reports/               # 生成的量化消融报告（Markdown + JSON）
+│   ├── benchmark_semantic_cache.py # 真实集群 Redis 语义缓存性能与对抗负样本 FPR 压测脚本
+│   └── reports/               # 生成的量化评测与语义缓存压测报告（Markdown + JSON）
 ├── scripts/
 │   └── rebuild_knowledge_base.py # 一键重建 Milvus 2.5 原生中文 BM25 集合并无损重灌文档
 ├── mcp_servers.json           # MCP 2.4+ 外部与内置工具服务注册表
-├── tests/                     # P0 + P1 + P2 并发、安全、RAG 2.0、MCP、HITL 66 项回归测试
+├── tests/                     # P0–P3 并发、安全、RAG 2.0、MCP、HITL、语义缓存与多 KB 69 项回归测试
 ├── docker-compose.yml         # PostgreSQL / Redis / Milvus / etcd / MinIO / Attu 编排
 ├── test_langsmith_eval.py     # LangSmith 评测脚本
 ├── pyproject.toml             # Python 依赖配置
@@ -158,14 +169,17 @@ uv run python backend/app.py
 ### 6. 运行自动化测试与 RAG 消融评测
 
 ```bash
-# 运行全部 60 项并发、安全、存储与 RAG 管道回归测试
+# 运行全部 69 项并发、安全、存储、RAG 2.0、MCP/HITL、语义缓存与多 KB 回归测试
 uv run pytest -v
 
 # 重建 Milvus 2.5 原生中文 BM25 + Contextual Retrieval 集合并重灌本地文档
 uv run python scripts/rebuild_knowledge_base.py
 
-# 运行可复现消融实验并输出 eval/reports/ablation_report.md
+# 运行可复现 RAG 消融实验并输出 eval/reports/ablation_report.md
 uv run python eval/run_ablation.py --compare-contextual --with-llm-judge
+
+# 运行真实集群 Redis 语义缓存与对抗负样本压测并输出 eval/reports/semantic_cache_benchmark.md
+uv run python eval/benchmark_semantic_cache.py
 ```
 
 ---
@@ -183,6 +197,18 @@ uv run python eval/run_ablation.py --compare-contextual --with-llm-judge
 
 - **核心收益**：相比纯稠密检索，完整 P1 管线将 **Hit@1 提升 +22.2%（66.7% → 88.9%）**、**MRR@5 提升 +0.1250（0.7917 → 0.9167）**；仅启用 `Hybrid + Auto-merging` 即可在 `171ms` P50 延迟下取得 **+16.6% Hit@1 增益**；端到端 LLM-as-a-Judge 评测平均 **Faithfulness 100.0%、Answer Relevancy 100.0%**。
 
+## Redis 语义缓存与对抗负样本实测压测结果
+
+在真实 Docker 栈（PostgreSQL + Redis + Milvus 2.5.14 + `BAAI/bge-m3` + Ark LLM）稳态实测（完整报告见 [eval/reports/semantic_cache_benchmark.md](eval/reports/semantic_cache_benchmark.md)）：
+
+| 路径 | 命中率 | 平均端到端延迟 (ms) | 相对冷路径加速比 | 消耗 Token |
+| :--- | :---: | :---: | :---: | :---: |
+| 冷路径（完整 RAG 2.0 + Multi-Agent + Self-RAG） | 0% (Miss) | **4096.6** | 1.0× | 10167 |
+| L2 语义缓存命中（同义改写提问，阈值 `0.85`） | **100.0%** | **98.2** | **41.7×** | **0**（降幅 **100.0%**） |
+| L1 精确哈希命中（重复提问，零向量化开销） | **100.0%** | **13.3** | **308.8×** | **0**（降幅 **100.0%**） |
+
+- **误命中防线校验（False Positive Audit）**：对 4 组同论文、同模型名但提问维度不同的对抗负样本实测，**误命中率 FPR = 0.0%**（最高负样本余弦相似度 `0.7498` < 阈值 `0.85`，保持 `> 0.10` 安全间隔）。
+
 ---
 
 ## API 概览
@@ -190,10 +216,12 @@ uv run python eval/run_ablation.py --compare-contextual --with-llm-judge
 | 模块 | 方法与路径 | 说明 |
 | :--- | :--- | :--- |
 | 认证 | `POST /auth/register`、`POST /auth/login`、`GET /auth/me` | 注册、登录（JWT）、当前用户信息 |
-| 对话 | `POST /chat`、`POST /chat/stream`、`POST /chat/resume` | 普通/流式对话（支持 JSON/多附件/审批开关）、HITL 断点续传恢复 |
+| 对话 | `POST /chat`、`POST /chat/stream`、`POST /chat/resume` | 普通/流式对话（支持 `kb_id`、多附件、审批开关与语义缓存）、HITL 断点续传恢复 |
+| 多知识库 | `GET /kbs`、`POST /kbs`、`DELETE /kbs/{kb_id}` | Multi-KB 列表（按 RBAC 过滤）、创建公开/私有库、级联删除向量/父块/缓存 |
+| 可观测与缓存 | `GET /metrics/summary`、`DELETE /cache/semantic` | 全链路 P50/P95、TTFT、缓存命中率、Token/成本与耗时瀑布聚合；手动清理缓存 |
 | MCP 生态 | `GET /mcp/servers` | 动态发现并探测 MCP 2.4+ 服务端工具与资源 Schema |
 | 会话 | `GET /sessions`、`GET /sessions/{session_id}`、`DELETE /sessions/{session_id}` | 用户隔离的历史会话管理 |
-| 知识库（管理员） | `GET /documents`、`POST /documents/upload`、`GET /documents/jobs`、`GET /documents/jobs/{job_id}`、`DELETE /documents/{filename}` | 文档列表、异步/同步分块入库、任务进度轮询、安全删除 |
+| 文档管理（管理员） | `GET /documents`、`POST /documents/upload`、`GET /documents/jobs`、`GET /documents/jobs/{job_id}`、`DELETE /documents/{filename}` | 按 `kb_id` 查询/异步入库/进度轮询/安全删除并自动刷新语义缓存 |
 
 ---
 
@@ -202,4 +230,4 @@ uv run python eval/run_ablation.py --compare-contextual --with-llm-judge
 - [x] **P0 并发、数据一致性与安全治理**：完成 `ContextVar` 请求级隔离消除多用户串流、增量消息持久化与无损滚动摘要、单条聚合 SQL 消除 N+1、Milvus 参数化过滤防注入、上传路径边界校验与限流、SSRF/CORS/CSP 加固、前端 DOMPurify 防 XSS 及 53 项回归测试。
 - [x] **P1 RAG 2.0 深度架构 + 上下文工程 + 量化消融评测**：完成 Milvus 2.5 原生中文 BM25 全文检索、Anthropic Contextual Retrieval、Auto-merging → Rerank 管道修复与多引擎精排（Jina / 本地 Cross-Encoder）、异步文档入库队列与进度条、多轮附件动态上下文裁剪及 18 题真实消融评测闭环（Hit@1 66.7% → 88.9%，MRR@5 0.7917 → 0.9167）。
 - [x] **P2 前沿 Agent 架构演进**：接入官方 Model Context Protocol（MCP 2.4+）工具服务化与动态网关、升级为显式 LangGraph Multi-Agent 状态机（意图路由 + 专业节点 + Self-RAG 引用核验）、PostgreSQL 持久化 Checkpoint 断点续传与 HITL 人工审批恢复、前端可点击 `[1][2]` 原文溯源高亮及 66 项全链路测试。
-- [ ] **P3 生产级性能优化与企业特性**：Redis 语义缓存（Semantic Cache）、全链路节点耗时与 Token 成本可观测面板、多知识库（Multi-KB）租户隔离。
+- [x] **P3 生产级性能优化与企业特性**：完成 Multi-KB 多租户知识库隔离与 RBAC 级联清理、Redis L1+L2 语义缓存（含自动失效与对抗负样本 0% FPR 标定，L2 41.7× / L1 308.8× 加速）、全链路耗时瀑布与 Token/成本可观测性看板及 69 项全量回归测试。

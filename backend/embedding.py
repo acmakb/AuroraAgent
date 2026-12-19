@@ -25,11 +25,29 @@ def _create_dense_embedder():
 
     model_name = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
     device = os.getenv("EMBEDDING_DEVICE", "cpu")
-    return HuggingFaceEmbeddings(
-        model_name=model_name,
-        model_kwargs={"device": device},
-        encode_kwargs={"normalize_embeddings": True},
-    )
+    try:
+        return HuggingFaceEmbeddings(
+            model_name=model_name,
+            model_kwargs={
+                "device": device,
+                "local_files_only": True,
+                "model_kwargs": {"use_safetensors": False},
+            },
+            encode_kwargs={"normalize_embeddings": True},
+        )
+    except Exception:
+        try:
+            return HuggingFaceEmbeddings(
+                model_name=model_name,
+                model_kwargs={"device": device, "local_files_only": True},
+                encode_kwargs={"normalize_embeddings": True},
+            )
+        except Exception:
+            return HuggingFaceEmbeddings(
+                model_name=model_name,
+                model_kwargs={"device": device},
+                encode_kwargs={"normalize_embeddings": True},
+            )
 
 
 class EmbeddingService:
