@@ -38,11 +38,11 @@ from dotenv import load_dotenv
 
 load_dotenv(ROOT_DIR / ".env")
 
-import rag_utils as rag_utils_module  # noqa: E402
-from database import init_db  # noqa: E402
-from ingestion import DocumentIngestionService  # noqa: E402
-from milvus_client import MilvusManager  # noqa: E402
-from parent_chunk_store import ParentChunkStore  # noqa: E402
+from db.database import init_db  # noqa: E402
+from rag import retriever as rag_utils_module  # noqa: E402
+from rag.ingestion import DocumentIngestionService  # noqa: E402
+from rag.milvus_client import MilvusManager  # noqa: E402
+from rag.parent_chunk_store import ParentChunkStore  # noqa: E402
 
 DEFAULT_DATASET_PATH = ROOT_DIR / "eval" / "dataset.json"
 DEFAULT_REPORT_DIR = ROOT_DIR / "eval" / "reports"

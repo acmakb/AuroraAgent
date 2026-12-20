@@ -65,11 +65,13 @@ class FakeCache:
 @pytest.fixture()
 def isolated_db(monkeypatch, tmp_path):
     """Provide an isolated per-test SQLite database with real per-thread connections."""
-    import agent as agent_module
-    import database as database_module
-    import models  # noqa: F401
-    import rate_limit as rate_limit_module
-    import semantic_cache as semcache_module
+    from agents import storage as storage_module
+    from api import deps as api_deps
+    from core import cache as cache_module
+    from core import rate_limit as rate_limit_module
+    from db import database as database_module
+    from db import models  # noqa: F401
+    from services import semantic_cache as semcache_module
 
     db_file = tmp_path / "aurora_test.db"
     engine = create_engine(
@@ -101,17 +103,18 @@ def isolated_db(monkeypatch, tmp_path):
     fake_cache = FakeCache()
     monkeypatch.setattr(database_module, "engine", engine)
     monkeypatch.setattr(database_module, "SessionLocal", TestingSessionLocal)
-    monkeypatch.setattr(agent_module, "SessionLocal", TestingSessionLocal)
-    monkeypatch.setattr(agent_module, "cache", fake_cache)
+    monkeypatch.setattr(cache_module, "cache", fake_cache)
     monkeypatch.setattr(semcache_module.semantic_cache, "_cache", fake_cache)
     monkeypatch.setattr(rate_limit_module.rate_limiter, "_cache", fake_cache)
+    monkeypatch.setattr(api_deps, "redis_cache", fake_cache)
+    monkeypatch.setattr(api_deps, "rate_limiter", rate_limit_module.rate_limiter)
     rate_limit_module.rate_limiter.reset_local()
 
     yield {
         "engine": engine,
         "SessionLocal": TestingSessionLocal,
         "cache": fake_cache,
-        "storage": agent_module.ConversationStorage(),
+        "storage": storage_module.ConversationStorage(),
     }
 
     engine.dispose()

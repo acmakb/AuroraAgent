@@ -26,11 +26,11 @@ from dotenv import load_dotenv
 
 load_dotenv(ROOT_DIR / ".env")
 
-from agent import chat_with_agent  # noqa: E402
-from database import init_db  # noqa: E402
-from embedding import embedding_service  # noqa: E402
-from reranker import rerank_service  # noqa: E402
-from semantic_cache import _cosine_similarity, semantic_cache  # noqa: E402
+from agents.runtime import chat_with_agent  # noqa: E402
+from db.database import init_db  # noqa: E402
+from rag.embedding import embedding_service  # noqa: E402
+from rag.reranker import rerank_service  # noqa: E402
+from services.semantic_cache import _cosine_similarity, semantic_cache  # noqa: E402
 
 BENCHMARK_PAIRS = [
     (
@@ -184,8 +184,8 @@ def main() -> int:
     exact_token_reduction_pct = (1.0 - (exact_tokens / max(1, cold_tokens))) * 100.0
 
     # Clean temporary benchmark telemetry, checkpoints, and cache keys so production DB stays clean
-    from database import SessionLocal
-    from models import (
+    from db.database import SessionLocal
+    from db.models import (
         LangGraphCheckpoint,
         LangGraphCheckpointBlob,
         LangGraphCheckpointWrite,
@@ -265,7 +265,7 @@ def main() -> int:
     md_path.write_text(md, encoding="utf-8")
     print(f"Saved benchmark reports:\n  - {md_path}\n  - {json_path}", flush=True)
     try:
-        from rag_utils import milvus_manager
+        from rag.retriever import milvus_manager
 
         milvus_manager._close_client()
     except Exception:

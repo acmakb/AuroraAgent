@@ -1,0 +1,206 @@
+/* Markdown Typography */
+.markdown-body > *:first-child {
+  margin-top: 0;
+}
+.markdown-body > *:last-child {
+  margin-bottom: 0;
+}
+.markdown-body p {
+  margin: 0.55em 0;
+}
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  margin: 1em 0 0.45em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5em 0;
+  padding-left: 1.4em;
+}
+.markdown-body li {
+  margin: 0.25em 0;
+}
+.markdown-body blockquote {
+  margin: 0.7em 0;
+  padding: 0.4em 0.9em;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: 0 8px 8px 0;
+}
+.markdown-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  font-size: 0.86rem;
+  display: block;
+  overflow-x: auto;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--border-strong);
+  padding: 7px 11px;
+  text-align: left;
+}
+.markdown-body th {
+  background: var(--bg-surface);
+  font-weight: 700;
+}
+.markdown-body :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-cyan);
+}
+
+/* Code Blocks + Copy Header */
+.code-block-wrap,
+.aurora-mermaid-card {
+  margin: 0.85em 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+  overflow: hidden;
+}
+
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--bg-code-header);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+}
+
+.code-lang-tag {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.code-copy-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.code-copy-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.code-block-wrap pre,
+.aurora-mermaid-source {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+/* Highlight.js token colors */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in {
+  color: var(--hljs-kw);
+  font-weight: 600;
+}
+.hljs-string,
+.hljs-regexp {
+  color: var(--hljs-str);
+}
+.hljs-number,
+.hljs-literal {
+  color: var(--hljs-num);
+}
+.hljs-title,
+.hljs-section,
+.hljs-function {
+  color: var(--hljs-fn);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--hljs-cmt);
+  font-style: italic;
+}
+.hljs-attr,
+.hljs-variable,
+.hljs-property {
+  color: var(--hljs-attr);
+}
+
+/* Mermaid Stage */
+.aurora-mermaid-stage {
+  padding: 12px;
+  overflow-x: auto;
+}
+.aurora-mermaid-stage.mermaid-ready .aurora-mermaid-source {
+  display: none;
+}
+.aurora-mermaid-rendered {
+  display: flex;
+  justify-content: center;
+}
+.aurora-mermaid-rendered svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* KaTeX Math */
+.aurora-katex-block {
+  margin: 0.9em 0;
+  padding: 10px 14px;
+  overflow-x: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+.aurora-katex-inline {
+  padding: 0 2px;
+}
+
+/* Inline [1][2] Citation Badges */
+.cite-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+  padding: 0 6px;
+  min-width: 22px;
+  height: 19px;
+  border-radius: 6px;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: 1px;
+  transition: all 0.15s ease;
+}
+
+.cite-badge:hover {
+  background: var(--accent);
+  color: #fff;
+  transform: translateY(-1px);
+}

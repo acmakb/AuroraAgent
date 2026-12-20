@@ -11,12 +11,12 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-from checkpointer import SQLAlchemyCheckpointSaver
-import ingestion as ingestion_module
-from models import IngestionJob
-import multi_agent as multi_agent_module
-from rate_limit import SlidingWindowRateLimiter
-from semantic_cache import SemanticCacheService
+from agents import multi_agent as multi_agent_module
+from agents.checkpointer import SQLAlchemyCheckpointSaver
+from core.rate_limit import SlidingWindowRateLimiter
+from db.models import IngestionJob
+from rag import ingestion as ingestion_module
+from services.semantic_cache import SemanticCacheService
 
 
 class _DeepResearchStubLLM(BaseChatModel):
@@ -301,9 +301,10 @@ def test_deep_research_hitl_rejection_falls_back_to_local_kb_only(isolated_db):
 
 def test_healthz_readyz_and_sliding_window_rate_limit(isolated_db, monkeypatch):
     """Verify /healthz, /readyz (ok + 503 on DB error), and HTTP 429 + Retry-After rate limiting."""
-    import api as api_module
+    from api import deps as api_module
     import app as app_module
-    import rate_limit as rl_module
+    from core import rate_limit as rl_module
+    from db import database as database_module
 
     monkeypatch.setattr(app_module, "init_db", lambda: None)
     monkeypatch.setattr(api_module, "redis_cache", isolated_db["cache"])
@@ -312,7 +313,6 @@ def test_healthz_readyz_and_sliding_window_rate_limit(isolated_db, monkeypatch):
     # Strict low limit (2 req/min) to verify 429 enforcement on /auth/login
     test_limiter = SlidingWindowRateLimiter(redis_cache=isolated_db["cache"], enabled=True)
     monkeypatch.setattr(api_module, "rate_limiter", test_limiter)
-    monkeypatch.setattr(api_module, "RATE_LIMIT_AUTH_PER_MIN", 2)
     monkeypatch.setattr(rl_module, "RATE_LIMIT_AUTH_PER_MIN", 2)
 
     test_app = app_module.create_app()
@@ -345,7 +345,7 @@ def test_healthz_readyz_and_sliding_window_rate_limit(isolated_db, monkeypatch):
             def connect(self):
                 raise RuntimeError("pg down")
 
-        monkeypatch.setattr(api_module.database_module, "engine", _BrokenEngine())
+        monkeypatch.setattr(database_module, "engine", _BrokenEngine())
         rz_down = client.get("/readyz")
         assert rz_down.status_code == 503
         assert rz_down.json()["status"] == "not_ready"

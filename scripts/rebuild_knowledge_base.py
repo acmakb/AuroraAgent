@@ -23,10 +23,10 @@ from dotenv import load_dotenv
 
 load_dotenv(ROOT_DIR / ".env")
 
-from database import init_db  # noqa: E402
-from ingestion import DocumentIngestionService  # noqa: E402
-from milvus_client import MilvusManager  # noqa: E402
-from parent_chunk_store import ParentChunkStore  # noqa: E402
+from db.database import init_db  # noqa: E402
+from rag.ingestion import DocumentIngestionService  # noqa: E402
+from rag.milvus_client import MilvusManager  # noqa: E402
+from rag.parent_chunk_store import ParentChunkStore  # noqa: E402
 
 SUPPORTED_EXTENSIONS = {".pdf", ".doc", ".docx", ".xls", ".xlsx"}
 

@@ -13,8 +13,8 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-import agent as agent_module
-import tools as tools_module
+from agents import runtime as agent_module
+from agents import tools as tools_module
 
 
 class ScriptedToolChatModel(BaseChatModel):
@@ -51,7 +51,7 @@ class ScriptedToolChatModel(BaseChatModel):
 
 def test_concurrent_streams_have_zero_cross_talk(isolated_db, monkeypatch):
     """8 simultaneous streaming turns with staggered thread-pool tools must never cross-leak steps or traces."""
-    from models import User
+    from db.models import User
 
     db = isolated_db["SessionLocal"]()
     for idx in range(8):
@@ -208,7 +208,7 @@ def test_tool_call_guard_isolated_between_concurrent_turns(monkeypatch):
 
 def test_stream_early_abort_cancels_worker_without_contextvar_error(isolated_db, monkeypatch):
     """Closing the SSE async generator early (AbortController) must cancel cleanly with no ContextVar reset crash."""
-    from models import User
+    from db.models import User
 
     db = isolated_db["SessionLocal"]()
     db.add(User(username="abort_user", password_hash="x", role="user"))

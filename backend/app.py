@@ -2,7 +2,6 @@
 
 from contextlib import asynccontextmanager
 import os
-from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -12,13 +11,10 @@ from fastapi.staticfiles import StaticFiles
 
 load_dotenv()
 
-import api as api_module  # noqa: E402
-from database import init_db  # noqa: E402
-from security import resolve_cors_config  # noqa: E402
-
-BASE_DIR = Path(__file__).resolve().parent.parent  # AuroraAgent/
-FRONTEND_DIR = BASE_DIR / "frontend"
-FRONTEND_DIST_DIR = FRONTEND_DIR / "dist"
+from api import deps as api_deps, router as api_router  # noqa: E402
+from core.config import FRONTEND_DIST_DIR  # noqa: E402
+from core.security import resolve_cors_config  # noqa: E402
+from db.database import init_db  # noqa: E402
 
 # Strict CSP enabled by Vite pre-compiled Vue 3 SFC bundles (zero unsafe-eval, zero unsafe-inline scripts, zero external JS CDNs).
 APP_CONTENT_SECURITY_POLICY = (
@@ -37,9 +33,9 @@ APP_CONTENT_SECURITY_POLICY = (
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     init_db()
-    api_module.ingestion_service.recover_stale_jobs()
+    api_deps.ingestion_service.recover_stale_jobs()
     yield
-    api_module.ingestion_service.shutdown(wait=False)
+    api_deps.ingestion_service.shutdown(wait=False)
 
 
 def create_app(
@@ -93,7 +89,7 @@ def create_app(
 
         return response
 
-    app.include_router(api_module.router)
+    app.include_router(api_router)
 
     if FRONTEND_DIST_DIR.is_dir():
         app.mount("/", StaticFiles(directory=str(FRONTEND_DIST_DIR), html=True), name="static")

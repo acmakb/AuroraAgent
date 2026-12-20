@@ -12,14 +12,14 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-import agent as agent_module
-import multi_agent as multi_agent_module
-from checkpointer import SQLAlchemyCheckpointSaver
-from document_loader import DocumentLoader
-from kb_service import KnowledgeBaseService
-from models import User
-from semantic_cache import SemanticCacheService
-from telemetry import get_metrics_summary
+from agents import multi_agent as multi_agent_module
+from agents import runtime as agent_module
+from agents.checkpointer import SQLAlchemyCheckpointSaver
+from db.models import User
+from rag.document_loader import DocumentLoader
+from services.kb_service import KnowledgeBaseService
+from services.semantic_cache import SemanticCacheService
+from services.telemetry import get_metrics_summary
 
 
 class _FakeEmbedder:
@@ -156,7 +156,7 @@ def test_semantic_cache_exact_semantic_isolation_and_invalidation(isolated_db):
 
 def test_end_to_end_semantic_cache_hit_and_telemetry_waterfall(isolated_db, monkeypatch):
     """Cold KB turn populates telemetry + semantic cache; warm repeat serves 0-token cache hit & updates metrics."""
-    import semantic_cache as semcache_module
+    from services import semantic_cache as semcache_module
 
     db = isolated_db["SessionLocal"]()
     db.add(User(username="perf_user", password_hash="x", role="user"))
@@ -254,9 +254,9 @@ def test_end_to_end_semantic_cache_hit_and_telemetry_waterfall(isolated_db, monk
 
 def test_multi_kb_tenant_isolation_rbac_and_chunk_namespacing(isolated_db, monkeypatch):
     """Private KBs enforce tenant RBAC, cascade cleanup on delete, and namespace chunk IDs cleanly."""
-    import api as api_module
+    from api import deps as api_module
     import app as app_module
-    from auth import get_current_user
+    from core.auth import get_current_user
 
     monkeypatch.setattr(app_module, "init_db", lambda: None)
     svc = KnowledgeBaseService()
@@ -338,9 +338,9 @@ def test_frontend_ux_hooks_session_rename_feedback_and_private_kb_md_upload(
     isolated_db, monkeypatch, tmp_path
 ):
     """Verify auto session titles + PATCH rename, POST /feedback metrics, and private KB Markdown upload RBAC."""
-    import api as api_module
+    from api import deps as api_module
     import app as app_module
-    from auth import get_current_user
+    from core.auth import get_current_user
 
     db = isolated_db["SessionLocal"]()
     db.add(User(username="alice", password_hash="x", role="user"))
@@ -363,7 +363,7 @@ def test_frontend_ux_hooks_session_rename_feedback_and_private_kb_md_upload(
     assert "Milvus 2.5" in sessions[0]["title"]
 
     # Seed one RequestTelemetry row to test /feedback
-    from telemetry import build_telemetry_payload, record_request_telemetry
+    from services.telemetry import build_telemetry_payload, record_request_telemetry
 
     tel = build_telemetry_payload(request_id="req_fb_001", kb_id="default", total_latency_ms=120.0)
     record_request_telemetry(

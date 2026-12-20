@@ -8,13 +8,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from milvus_client import MilvusManager
-from security import (
+from core.security import (
     is_safe_public_url,
     resolve_confined_path,
     resolve_cors_config,
     sanitize_filename,
 )
+from rag.milvus_client import MilvusManager
 
 
 class TestFilenameAndPathConfinement:
@@ -148,7 +148,7 @@ class TestSSRFProtection:
         assert ok, f"Expected URL to be allowed: {safe_url} ({reason})"
 
     def test_read_webpage_rejects_ssrf_before_http_call(self, monkeypatch):
-        import tools as tools_module
+        from agents import tools as tools_module
 
         called = False
 
@@ -183,9 +183,9 @@ class TestApiSecurityAndHeaders:
     def test_app_cors_security_headers_and_document_upload_guards(
         self, isolated_db, monkeypatch, tmp_path: Path
     ):
-        import api as api_module
+        from api import deps as api_module
         import app as app_module
-        from auth import get_current_user, require_admin
+        from core.auth import get_current_user, require_admin
 
         monkeypatch.setattr(app_module, "init_db", lambda: None)
         monkeypatch.setattr(api_module, "UPLOAD_DIR", tmp_path)
@@ -287,10 +287,12 @@ def test_frontend_xss_sanitization_and_no_legacy_branding():
     """Verify Vite Vue 3 frontend uses bundled DOMPurify, strict KaTeX trust:false, and zero legacy branding."""
     root = Path(__file__).resolve().parent.parent
     pkg_json = (root / "frontend" / "package.json").read_text(encoding="utf-8")
-    msg_item_vue = (root / "frontend" / "src" / "components" / "ChatMessageItem.vue").read_text(encoding="utf-8")
+    msg_item_vue = (root / "frontend" / "src" / "components" / "chat" / "ChatMessageItem.vue").read_text(
+        encoding="utf-8"
+    )
     markdown_ts = (root / "frontend" / "src" / "utils" / "markdown.ts").read_text(encoding="utf-8")
-    agent_py = (root / "backend" / "agent.py").read_text(encoding="utf-8")
-    multi_agent_py = (root / "backend" / "multi_agent.py").read_text(encoding="utf-8")
+    agent_py = (root / "backend" / "agents" / "runtime.py").read_text(encoding="utf-8")
+    multi_agent_py = (root / "backend" / "agents" / "multi_agent.py").read_text(encoding="utf-8")
 
     # DOMPurify bundled via npm (no CDN) and user messages never rendered via v-html
     assert '"dompurify"' in pkg_json.lower()

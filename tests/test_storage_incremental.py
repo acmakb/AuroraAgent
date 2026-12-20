@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import event
 
-import agent as agent_module
-from models import ChatMessage, ChatSession, User
+from agents import runtime as agent_module
+from db.models import ChatMessage, ChatSession, User
 
 
 def test_append_turn_preserves_historical_rag_trace_timestamps_and_ids(isolated_db):

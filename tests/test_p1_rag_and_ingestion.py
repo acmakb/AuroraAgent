@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-import chat_attachments as attachments_module
-import contextual_enrichment as ctx_module
-import rag_pipeline as rag_pipeline_module
-import rag_utils as rag_utils_module
-import reranker as reranker_module
-from embedding import EmbeddingService
+from agents import attachments as attachments_module
+from rag import contextual_enrichment as ctx_module
+from rag import pipeline as rag_pipeline_module
+from rag import reranker as reranker_module
+from rag import retriever as rag_utils_module
+from rag.embedding import EmbeddingService
 
 
 def test_embedding_service_is_lazy_and_preserves_numbers_and_identifiers(tmp_path):
@@ -310,10 +310,10 @@ def test_dynamic_historical_attachment_context_pruning():
 
 def test_async_document_ingestion_queue_and_status_polling(isolated_db, monkeypatch, tmp_path: Path):
     """POST /documents/upload must enqueue non-blocking background job and expose live progress via /documents/jobs."""
-    import api as api_module
+    from api import deps as api_module
     import app as app_module
-    import ingestion as ingestion_module
-    from auth import require_admin
+    from core.auth import get_current_user, require_admin
+    from rag import ingestion as ingestion_module
 
     monkeypatch.setattr(app_module, "init_db", lambda: None)
     monkeypatch.setattr(api_module, "UPLOAD_DIR", tmp_path)
@@ -383,8 +383,6 @@ def test_async_document_ingestion_queue_and_status_polling(isolated_db, monkeypa
     )
     monkeypatch.setattr(api_module, "ingestion_service", test_service)
     monkeypatch.setattr(ctx_module, "CONTEXTUAL_RETRIEVAL_MODE", "heuristic")
-
-    from auth import get_current_user
 
     test_app = app_module.create_app()
     admin_stub = SimpleNamespace(username="admin_tester", role="admin")

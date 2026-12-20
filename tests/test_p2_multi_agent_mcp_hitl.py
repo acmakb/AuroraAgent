@@ -12,11 +12,11 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-import agent as agent_module
-import multi_agent as multi_agent_module
-from checkpointer import SQLAlchemyCheckpointSaver
-from mcp_gateway import MCPClientGateway
-from models import User
+from agents import multi_agent as multi_agent_module
+from agents import runtime as agent_module
+from agents.checkpointer import SQLAlchemyCheckpointSaver
+from db.models import User
+from mcp_integration.gateway import MCPClientGateway
 
 
 class StreamingStubChatModel(BaseChatModel):
@@ -367,9 +367,9 @@ def test_hitl_rejection_skips_external_mcp_call(isolated_db, monkeypatch):
 
 def test_api_mcp_servers_and_resume_user_isolation(isolated_db, monkeypatch):
     """GET /mcp/servers exposes discovered tools and POST /chat/resume enforces per-user thread isolation."""
-    import api as api_module
     import app as app_module
-    from auth import get_current_user
+    from core.auth import get_current_user
+    from mcp_integration import gateway as mcp_gateway_module
 
     monkeypatch.setattr(app_module, "init_db", lambda: None)
 
@@ -389,7 +389,7 @@ def test_api_mcp_servers_and_resume_user_isolation(isolated_db, monkeypatch):
             }
         ]
 
-    monkeypatch.setattr(api_module.mcp_gateway, "alist_servers", _fake_list_servers)
+    monkeypatch.setattr(mcp_gateway_module.mcp_gateway, "alist_servers", _fake_list_servers)
     orch = multi_agent_module.AuroraMultiAgentOrchestrator(
         llm=StreamingStubChatModel(),
         checkpointer=SQLAlchemyCheckpointSaver(session_factory=isolated_db["SessionLocal"]),
