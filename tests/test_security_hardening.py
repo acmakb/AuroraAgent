@@ -202,6 +202,7 @@ class TestApiSecurityAndHeaders:
         # Mock Milvus/storage dependencies for delete validation
         deleted_filenames = []
         monkeypatch.setattr(api_module.milvus_manager, "init_collection", lambda: None)
+        monkeypatch.setattr(api_module.milvus_manager, "supports_native_bm25", lambda: True)
         monkeypatch.setattr(api_module.milvus_manager, "query_by_filename", lambda filename, **kw: [])
         monkeypatch.setattr(
             api_module.milvus_manager,

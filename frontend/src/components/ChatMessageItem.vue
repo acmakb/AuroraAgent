@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   Gauge,
+  GitBranch,
   Paperclip,
   Pencil,
   RefreshCw,
@@ -333,6 +334,19 @@ function submitEdit() {
             </div>
 
             <div
+              v-if="message.ragTrace?.deep_research"
+              class="deep-research-strip"
+            >
+              <GitBranch :size="14" />
+              <span>
+                并行 Deep Research · {{ message.ragTrace.parallel_task_count || 0 }} 路子任务 ·
+                {{ message.ragTrace.research_rounds || 1 }} 轮反思 · 本地知识库
+                {{ message.ragTrace.kb_sources_count || 0 }} 条 + 公网
+                {{ message.ragTrace.web_sources_count || 0 }} 条
+              </span>
+            </div>
+
+            <div
               v-if="message.ragTrace?.verification"
               :class="['verification-strip', message.ragTrace.verification.supported ? 'ok' : 'warn']"
             >
@@ -405,6 +419,21 @@ function submitEdit() {
                 <div v-if="message.ragTrace.web_search_query">联网搜索：{{ message.ragTrace.web_search_query }}</div>
                 <div v-if="message.ragTrace.news_query">新闻主题：{{ message.ragTrace.news_query }}</div>
                 <div v-if="message.ragTrace.webpage_url">读取网页：{{ message.ragTrace.webpage_url }}</div>
+                <div v-if="message.ragTrace.research_plan?.length" style="margin-top: 4px">
+                  <strong>并行子任务规划（LangGraph Send）：</strong>
+                  <ul style="margin: 4px 0 0 18px">
+                    <li v-for="(task, tIdx) in message.ragTrace.research_plan" :key="tIdx">
+                      <code>[{{ task.task_id }} · {{ task.source === 'web' ? 'MCP公网' : '本地KB' }} · R{{ task.round || 1 }}]</code>
+                      {{ task.query }}
+                    </li>
+                  </ul>
+                </div>
+                <div v-if="message.ragTrace.reflection_notes?.length" style="margin-top: 4px">
+                  <strong>证据反思循环（Reflection）：</strong>
+                  <ul style="margin: 4px 0 0 18px">
+                    <li v-for="(note, nIdx) in message.ragTrace.reflection_notes" :key="nIdx">{{ note }}</li>
+                  </ul>
+                </div>
               </div>
             </details>
           </div>

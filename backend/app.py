@@ -37,6 +37,7 @@ APP_CONTENT_SECURITY_POLICY = (
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     init_db()
+    api_module.ingestion_service.recover_stale_jobs()
     yield
     api_module.ingestion_service.shutdown(wait=False)
 

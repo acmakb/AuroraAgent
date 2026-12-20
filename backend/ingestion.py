@@ -13,7 +13,7 @@ from typing import Optional
 from uuid import uuid4
 
 from contextual_enrichment import CONTEXTUAL_RETRIEVAL_ENABLED, enrich_chunks_with_context
-from database import SessionLocal
+import database as database_module
 from document_loader import DocumentLoader
 from embedding import EmbeddingService, embedding_service as default_embedding_service
 from milvus_client import MilvusManager
@@ -110,7 +110,7 @@ class DocumentIngestionService:
     ) -> dict:
         job_id = uuid4().hex
         now = _utcnow_naive()
-        db = SessionLocal()
+        db = database_module.SessionLocal()
         try:
             job = IngestionJob(
                 job_id=job_id,
@@ -148,7 +148,7 @@ class DocumentIngestionService:
         error_message: Optional[str] = None,
         completed: bool = False,
     ) -> Optional[dict]:
-        db = SessionLocal()
+        db = database_module.SessionLocal()
         try:
             job = db.query(IngestionJob).filter(IngestionJob.job_id == job_id).first()
             if not job:
@@ -175,7 +175,7 @@ class DocumentIngestionService:
             db.close()
 
     def get_job(self, job_id: str) -> Optional[dict]:
-        db = SessionLocal()
+        db = database_module.SessionLocal()
         try:
             job = db.query(IngestionJob).filter(IngestionJob.job_id == job_id).first()
             return self._serialize_job(job) if job else None
@@ -189,7 +189,7 @@ class DocumentIngestionService:
         kb_id: Optional[str] = None,
         created_by: Optional[str] = None,
     ) -> list[dict]:
-        db = SessionLocal()
+        db = database_module.SessionLocal()
         try:
             q = db.query(IngestionJob)
             if kb_id:
@@ -420,6 +420,38 @@ class DocumentIngestionService:
             contextual_enabled=use_contextual,
             contextual_mode=contextual_mode,
         )
+
+    def recover_stale_jobs(self, *, stale_after_seconds: int = 0) -> int:
+        """Mark interrupted in-flight jobs as failed on startup so UI polling never hangs forever."""
+        active_statuses = ("queued", "parsing", "enriching", "indexing")
+        now = _utcnow_naive()
+        db = database_module.SessionLocal()
+        try:
+            rows = (
+                db.query(IngestionJob)
+                .filter(IngestionJob.status.in_(active_statuses))
+                .all()
+            )
+            recovered = 0
+            for row in rows:
+                if stale_after_seconds > 0 and row.updated_at is not None:
+                    age = (now - row.updated_at).total_seconds()
+                    if age < stale_after_seconds:
+                        continue
+                row.status = "failed"
+                row.stage_message = "服务重启导致任务中断，请重新上传"
+                row.error_message = "interrupted_by_server_restart"
+                row.updated_at = now
+                row.completed_at = now
+                recovered += 1
+            if recovered:
+                db.commit()
+            return recovered
+        except Exception:
+            db.rollback()
+            return 0
+        finally:
+            db.close()
 
     def shutdown(self, wait: bool = False) -> None:
         self._executor.shutdown(wait=wait)

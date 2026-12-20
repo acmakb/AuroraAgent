@@ -611,6 +611,32 @@ button:disabled {
   color: var(--text-primary);
 }
 
+.deep-research-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.deep-research-pill.enabled {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.deep-research-pill input {
+  accent-color: var(--accent);
+}
+
 .hitl-pill {
   display: inline-flex;
   align-items: center;
@@ -1155,6 +1181,20 @@ button:disabled {
   gap: 6px;
   flex-wrap: wrap;
   font-weight: 600;
+}
+
+.deep-research-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 700;
 }
 
 .verification-strip {

@@ -54,6 +54,7 @@ const knowledgeBases = ref<KnowledgeBaseInfo[]>([
 ]);
 const selectedKbId = ref('default');
 const requireHitlApproval = ref(false);
+const deepResearchEnabled = ref(false);
 
 const isAuthenticated = computed(() => !!token.value && !!user.value);
 
@@ -267,6 +268,7 @@ async function handleSend({ text, files }: { text: string; files: File[] }) {
       sessionId: currentSessionId.value,
       kbId: selectedKbId.value,
       requireApproval: requireHitlApproval.value,
+      deepResearch: deepResearchEnabled.value,
       files,
       signal,
     })
@@ -367,6 +369,7 @@ onMounted(async () => {
       :knowledge-bases="knowledgeBases"
       v-model:selected-kb-id="selectedKbId"
       v-model:require-hitl-approval="requireHitlApproval"
+      v-model:deep-research="deepResearchEnabled"
       @open-mobile-menu="mobileSidebarOpen = true"
       @send="handleSend"
       @stop="abortController?.abort()"

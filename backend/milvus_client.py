@@ -49,6 +49,7 @@ class MilvusManager:
         self.port = os.getenv("MILVUS_PORT", "19530")
         self.collection_name = collection_name or os.getenv("MILVUS_COLLECTION", "embeddings_collection")
         self.uri = f"http://{self.host}:{self.port}"
+        self.connect_timeout = float(os.getenv("MILVUS_CONNECT_TIMEOUT", "5.0"))
         self.bm25_analyzer_type = os.getenv("MILVUS_BM25_ANALYZER", "chinese").strip() or "chinese"
         self.client = None
         self._client_lock = threading.Lock()
@@ -56,7 +57,7 @@ class MilvusManager:
 
     def _get_client(self) -> MilvusClient:
         if self.client is None:
-            self.client = MilvusClient(uri=self.uri)
+            self.client = MilvusClient(uri=self.uri, timeout=self.connect_timeout)
         return self.client
 
     def _close_client(self) -> None:
@@ -86,7 +87,7 @@ class MilvusManager:
     def _reconnect_client(self) -> MilvusClient:
         with self._client_lock:
             self._close_client()
-            self.client = MilvusClient(uri=self.uri)
+            self.client = MilvusClient(uri=self.uri, timeout=self.connect_timeout)
             self._native_bm25_cached = None
             return self.client
 

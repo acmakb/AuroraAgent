@@ -47,7 +47,9 @@ export function formatRouteLabel(route?: string): string {
   const map: Record<string, string> = {
     knowledge_base: 'RAG 知识库',
     web_research: 'MCP 联网研究',
+    deep_research: '并行深度研究',
     weather: '实时天气',
+    attachment_analyst: '附件分析',
     attachment_analysis: '附件分析',
     direct_chat: '直接对话',
   };

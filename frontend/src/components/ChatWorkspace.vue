@@ -5,6 +5,7 @@ import {
   BookOpen,
   Database,
   FileText,
+  GitBranch,
   Globe,
   Menu,
   Paperclip,
@@ -33,9 +34,9 @@ const STARTER_PROMPTS = [
     icon: 'kb',
   },
   {
-    tag: 'MCP 联网研究',
-    title: '调用 MCP 工具检索最新 AI Agent / LangGraph / MCP 生态进展',
-    prompt: '帮我联网搜索 2026 年 LangGraph 与 Model Context Protocol 的最新关键进展并总结要点。',
+    tag: '并行 Deep Research（LangGraph Send）',
+    title: 'Planner 拆解多子任务，并发检索本地知识库与 MCP 联网，经反思循环后交叉对比',
+    prompt: '请深度研究并对比本地论文 ST-Decoupled IES-Former 与 2026 年主流时间序列预测 SOTA 模型（如 PatchTST / iTransformer）在多尺度建模上的异同，整理对比表格并标注来源。',
     icon: 'web',
   },
   {
@@ -59,12 +60,14 @@ const props = defineProps<{
   knowledgeBases: KnowledgeBaseInfo[];
   selectedKbId: string;
   requireHitlApproval: boolean;
+  deepResearch: boolean;
 }>();
 
 const emit = defineEmits<{
   'open-mobile-menu': [];
   'update:selectedKbId': [kbId: string];
   'update:requireHitlApproval': [enabled: boolean];
+  'update:deepResearch': [enabled: boolean];
   send: [payload: { text: string; files: File[] }];
   stop: [];
   'hitl-decision': [msgIndex: number, approved: boolean];
@@ -281,6 +284,19 @@ function handleOpenCitation(msgIndex: number, citeId: number | null) {
               {{ kb.name }} ({{ kb.document_count }})
             </option>
           </select>
+        </label>
+
+        <label
+          :class="['deep-research-pill', { enabled: deepResearch }]"
+          title="开启后由 Planner 拆解多子任务，通过 LangGraph Send 并行扇出本地知识库 + MCP 联网并执行证据反思循环"
+        >
+          <input
+            type="checkbox"
+            :checked="deepResearch"
+            @change="emit('update:deepResearch', ($event.target as HTMLInputElement).checked)"
+          />
+          <GitBranch :size="14" />
+          <span>深度研究</span>
         </label>
 
         <label

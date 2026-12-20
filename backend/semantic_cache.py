@@ -126,6 +126,27 @@ class SemanticCacheService:
         }
 
     @staticmethod
+    def _stats_key() -> str:
+        return "semcache:stats"
+
+    def _record_stat(self, int_deltas: Optional[dict[str, int]] = None, float_deltas: Optional[dict[str, float]] = None) -> None:
+        """Update both in-process counters and distributed Redis Hash stats (multi-worker consistent)."""
+        with self._lock:
+            for field, delta in (int_deltas or {}).items():
+                self._stats[field] = int(self._stats.get(field, 0)) + int(delta)
+            for field, delta in (float_deltas or {}).items():
+                self._stats[field] = float(self._stats.get(field, 0.0)) + float(delta)
+
+        if hasattr(self._cache, "hincrby"):
+            for field, delta in (int_deltas or {}).items():
+                if delta:
+                    self._cache.hincrby(self._stats_key(), field, int(delta))
+        if hasattr(self._cache, "hincrbyfloat"):
+            for field, delta in (float_deltas or {}).items():
+                if delta:
+                    self._cache.hincrbyfloat(self._stats_key(), field, float(delta))
+
+    @staticmethod
     def _entries_key(kb_id: str) -> str:
         return f"semcache:entries:{kb_id or 'default'}"
 
@@ -209,20 +230,18 @@ class SemanticCacheService:
         resolved_kb = (kb_id or "default").strip() or "default"
         q_hash = self._query_hash(query)
 
-        with self._lock:
-            self._stats["lookups"] += 1
+        self._record_stat({"lookups": 1})
 
         # L1: Sub-millisecond exact normalized hash match (zero embedding cost!)
         exact = self._cache.get_json(self._exact_key(resolved_kb, q_hash))
         if isinstance(exact, dict) and exact.get("response"):
             lookup_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            with self._lock:
-                self._stats["hits"] += 1
-                self._stats["exact_hits"] += 1
-                self._stats["saved_latency_ms"] += max(
-                    0.0, float(exact.get("original_latency_ms", 0.0)) - lookup_ms
-                )
-                self._stats["saved_tokens"] += int(exact.get("original_tokens", 0) or 0)
+            saved_ms = max(0.0, float(exact.get("original_latency_ms", 0.0)) - lookup_ms)
+            saved_toks = int(exact.get("original_tokens", 0) or 0)
+            self._record_stat(
+                {"hits": 1, "exact_hits": 1, "saved_tokens": saved_toks},
+                {"saved_latency_ms": saved_ms},
+            )
             return {
                 "response": exact["response"],
                 "rag_trace": exact.get("rag_trace") or {},
@@ -231,22 +250,20 @@ class SemanticCacheService:
                 "matched_query": exact.get("query", ""),
                 "lookup_ms": lookup_ms,
                 "original_latency_ms": float(exact.get("original_latency_ms", 0.0)),
-                "original_tokens": int(exact.get("original_tokens", 0) or 0),
+                "original_tokens": saved_toks,
             }
 
         # L2: Dense vector cosine similarity match over Redis-stored entries for this kb_id
         entries = self._load_entries(resolved_kb)
         if not entries:
-            with self._lock:
-                self._stats["misses"] += 1
+            self._record_stat({"misses": 1})
             return None
 
         try:
             query_vec = self._embedder.get_embeddings([query])[0]
         except Exception as exc:
             logger.debug("Semantic cache embedding skipped: %s", exc)
-            with self._lock:
-                self._stats["misses"] += 1
+            self._record_stat({"misses": 1})
             return None
 
         best_entry = None
@@ -262,13 +279,12 @@ class SemanticCacheService:
 
         lookup_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         if best_entry is not None and best_sim >= self.similarity_threshold:
-            with self._lock:
-                self._stats["hits"] += 1
-                self._stats["semantic_hits"] += 1
-                self._stats["saved_latency_ms"] += max(
-                    0.0, float(best_entry.get("original_latency_ms", 0.0)) - lookup_ms
-                )
-                self._stats["saved_tokens"] += int(best_entry.get("original_tokens", 0) or 0)
+            saved_ms = max(0.0, float(best_entry.get("original_latency_ms", 0.0)) - lookup_ms)
+            saved_toks = int(best_entry.get("original_tokens", 0) or 0)
+            self._record_stat(
+                {"hits": 1, "semantic_hits": 1, "saved_tokens": saved_toks},
+                {"saved_latency_ms": saved_ms},
+            )
             return {
                 "response": best_entry["response"],
                 "rag_trace": best_entry.get("rag_trace") or {},
@@ -277,11 +293,10 @@ class SemanticCacheService:
                 "matched_query": best_entry.get("query", ""),
                 "lookup_ms": lookup_ms,
                 "original_latency_ms": float(best_entry.get("original_latency_ms", 0.0)),
-                "original_tokens": int(best_entry.get("original_tokens", 0) or 0),
+                "original_tokens": saved_toks,
             }
 
-        with self._lock:
-            self._stats["misses"] += 1
+        self._record_stat({"misses": 1})
         return None
 
     def store(
@@ -327,7 +342,7 @@ class SemanticCacheService:
             entries = [e for e in self._load_entries(resolved_kb) if e.get("query_hash") != q_hash]
             entries.append({**exact_payload, "embedding": embedding})
             self._save_entries(resolved_kb, entries)
-            self._stats["stores"] += 1
+        self._record_stat({"stores": 1})
         return True
 
     def invalidate_kb(self, kb_id: str = "default") -> None:
@@ -337,33 +352,57 @@ class SemanticCacheService:
             self._cache.delete(self._entries_key(resolved_kb))
             if hasattr(self._cache, "delete_pattern"):
                 self._cache.delete_pattern(f"semcache:exact:{resolved_kb}:*")
-            self._stats["invalidations"] += 1
+        self._record_stat({"invalidations": 1})
 
     def invalidate_all(self) -> None:
         with self._lock:
             if hasattr(self._cache, "delete_pattern"):
-                self._cache.delete_pattern("semcache:*")
-            self._stats["invalidations"] += 1
+                self._cache.delete_pattern("semcache:entries:*")
+                self._cache.delete_pattern("semcache:exact:*")
+        self._record_stat({"invalidations": 1})
 
     def get_stats(self) -> dict[str, Any]:
-        with self._lock:
-            lookups = self._stats["lookups"]
-            hits = self._stats["hits"]
-            return {
-                "enabled": self.enabled,
-                "similarity_threshold": self.similarity_threshold,
-                "ttl_seconds": self.ttl_seconds,
-                "lookups": lookups,
-                "hits": hits,
-                "exact_hits": self._stats["exact_hits"],
-                "semantic_hits": self._stats["semantic_hits"],
-                "misses": self._stats["misses"],
-                "hit_rate": round(hits / lookups, 4) if lookups > 0 else 0.0,
-                "stores": self._stats["stores"],
-                "invalidations": self._stats["invalidations"],
-                "saved_latency_ms": round(self._stats["saved_latency_ms"], 2),
-                "saved_tokens": self._stats["saved_tokens"],
-            }
+        distributed = self._cache.hgetall(self._stats_key()) if hasattr(self._cache, "hgetall") else None
+        if isinstance(distributed, dict) and distributed:
+            lookups = int(distributed.get("lookups", 0))
+            hits = int(distributed.get("hits", 0))
+            exact_hits = int(distributed.get("exact_hits", 0))
+            semantic_hits = int(distributed.get("semantic_hits", 0))
+            misses = int(distributed.get("misses", 0))
+            stores = int(distributed.get("stores", 0))
+            invalidations = int(distributed.get("invalidations", 0))
+            saved_latency_ms = round(float(distributed.get("saved_latency_ms", 0.0)), 2)
+            saved_tokens = int(distributed.get("saved_tokens", 0))
+            stats_source = "redis"
+        else:
+            with self._lock:
+                lookups = int(self._stats["lookups"])
+                hits = int(self._stats["hits"])
+                exact_hits = int(self._stats["exact_hits"])
+                semantic_hits = int(self._stats["semantic_hits"])
+                misses = int(self._stats["misses"])
+                stores = int(self._stats["stores"])
+                invalidations = int(self._stats["invalidations"])
+                saved_latency_ms = round(float(self._stats["saved_latency_ms"]), 2)
+                saved_tokens = int(self._stats["saved_tokens"])
+                stats_source = "memory"
+
+        return {
+            "enabled": self.enabled,
+            "stats_source": stats_source,
+            "similarity_threshold": self.similarity_threshold,
+            "ttl_seconds": self.ttl_seconds,
+            "lookups": lookups,
+            "hits": hits,
+            "exact_hits": exact_hits,
+            "semantic_hits": semantic_hits,
+            "misses": misses,
+            "hit_rate": round(hits / lookups, 4) if lookups > 0 else 0.0,
+            "stores": stores,
+            "invalidations": invalidations,
+            "saved_latency_ms": saved_latency_ms,
+            "saved_tokens": saved_tokens,
+        }
 
 
 semantic_cache = SemanticCacheService()

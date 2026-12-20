@@ -10,10 +10,11 @@ DATABASE_URL = os.getenv(
     "postgresql+psycopg2://postgres:postgres@localhost:5432/langchain_app",
 )
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-)
+_engine_kwargs: dict = {"pool_pre_ping": True}
+if DATABASE_URL.startswith("postgresql"):
+    _engine_kwargs["connect_args"] = {"connect_timeout": int(os.getenv("PG_CONNECT_TIMEOUT", "5"))}
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 Base = declarative_base()
 

@@ -105,6 +105,38 @@ services:
     networks:
       - default
 
+  app:
+    container_name: aurora-app
+    profiles: ["fullstack"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DATABASE_URL=postgresql+psycopg2://postgres:postgres@postgres:5432/langchain_app
+      - REDIS_URL=redis://redis:6379/0
+      - MILVUS_HOST=standalone
+      - MILVUS_PORT=19530
+    ports:
+      - "8000:8000"
+    volumes:
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      standalone:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 networks:
   default:
     name: aurora-net

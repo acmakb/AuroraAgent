@@ -567,6 +567,7 @@ def _build_turn_payload(
     kb_id: str = "default",
     attachments: list[dict] | None = None,
     require_approval: bool = False,
+    deep_research: bool = False,
 ) -> tuple[dict[str, Any], str]:
     thread_id = AuroraMultiAgentOrchestrator.build_thread_id(user_id, session_id)
     resolved_kb = (kb_id or "default").strip() or "default"
@@ -582,6 +583,7 @@ def _build_turn_payload(
         "has_attachments": bool(attachments),
         "attachments_info": list(attachments or []),
         "require_approval": bool(require_approval),
+        "deep_research": bool(deep_research),
         # Explicitly reset per-turn fields so reused session threads never leak prior turn artifacts
         "route": "",
         "route_reason": "",
@@ -591,6 +593,11 @@ def _build_turn_payload(
         "hitl_triggered": False,
         "hitl_approved": None,
         "hitl_note": "",
+        "research_round": 0,
+        "research_strategy": "",
+        "research_plan": [],
+        "pending_tasks": [],
+        "reflection_notes": [],
         "evidence_text": "",
         "citations": [],
         "rag_trace": {},
@@ -659,22 +666,27 @@ def chat_with_agent(
     attachments: list[dict] | None = None,
     require_approval: bool = False,
     kb_id: str = "default",
+    deep_research: bool = False,
 ):
-    """使用显式 LangGraph Multi-Agent 处理用户消息（含 Redis 语义缓存 + 全链路遥测 + 增量落库）。"""
+    """使用显式 LangGraph Multi-Agent 处理用户消息（含 Redis 语义缓存 + 并行深度研究 + 全链路遥测 + 增量落库）。"""
     t_turn_start = time.perf_counter()
     human_ts = _utcnow_naive()
     resolved_kb = (kb_id or "default").strip() or "default"
     history_messages, metadata_updates = _prepare_model_history(user_id, session_id, current_query=user_text)
     model_user_text, stored_user_text = build_chat_user_payload(user_text, attachments)
 
-    # 1. Semantic Cache Lookup (L1 exact hash + L2 BGE-M3 cosine similarity)
+    # 1. Semantic Cache Lookup (skip when explicit Deep Research is requested so live cross-source synthesis runs fresh)
     t_cache = time.perf_counter()
-    cached_hit = semantic_cache.lookup(
-        user_text,
-        kb_id=resolved_kb,
-        has_attachments=bool(attachments),
-        require_approval=require_approval,
-        history_message_count=len(history_messages),
+    cached_hit = (
+        None
+        if deep_research
+        else semantic_cache.lookup(
+            user_text,
+            kb_id=resolved_kb,
+            has_attachments=bool(attachments),
+            require_approval=require_approval,
+            history_message_count=len(history_messages),
+        )
     )
     cache_lookup_ms = (time.perf_counter() - t_cache) * 1000.0
 
@@ -742,6 +754,7 @@ def chat_with_agent(
         kb_id=resolved_kb,
         attachments=attachments,
         require_approval=require_approval,
+        deep_research=deep_research,
     )
 
     with turn_execution_context() as turn_ctx:
@@ -842,8 +855,9 @@ async def chat_with_agent_stream(
     attachments: list[dict] | None = None,
     require_approval: bool = False,
     kb_id: str = "default",
+    deep_research: bool = False,
 ):
-    """使用显式 LangGraph Multi-Agent 流式返回响应，集成 Redis 语义缓存、HITL 审批与全链路耗时遥测。"""
+    """使用显式 LangGraph Multi-Agent 流式返回响应，集成 Redis 语义缓存、并行深度研究、HITL 审批与全链路耗时遥测。"""
     t_turn_start = time.perf_counter()
     human_ts = _utcnow_naive()
     resolved_kb = (kb_id or "default").strip() or "default"
@@ -854,13 +868,17 @@ async def chat_with_agent_stream(
 
     # 1. Fast Redis Semantic Cache lookup before invoking Multi-Agent graph
     t_cache = time.perf_counter()
-    cached_hit = await asyncio.to_thread(
-        semantic_cache.lookup,
-        user_text,
-        kb_id=resolved_kb,
-        has_attachments=bool(attachments),
-        require_approval=require_approval,
-        history_message_count=len(history_messages),
+    cached_hit = (
+        None
+        if deep_research
+        else await asyncio.to_thread(
+            semantic_cache.lookup,
+            user_text,
+            kb_id=resolved_kb,
+            has_attachments=bool(attachments),
+            require_approval=require_approval,
+            history_message_count=len(history_messages),
+        )
     )
     cache_lookup_ms = (time.perf_counter() - t_cache) * 1000.0
 
@@ -944,6 +962,7 @@ async def chat_with_agent_stream(
         kb_id=resolved_kb,
         attachments=attachments,
         require_approval=require_approval,
+        deep_research=deep_research,
     )
 
     output_queue: asyncio.Queue = asyncio.Queue()

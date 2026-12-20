@@ -138,6 +138,7 @@ export const api = {
     sessionId: string;
     kbId: string;
     requireApproval: boolean;
+    deepResearch?: boolean;
     files: File[];
     signal?: AbortSignal;
   }): Promise<Response> {
@@ -146,6 +147,7 @@ export const api = {
     formData.append('session_id', params.sessionId);
     formData.append('kb_id', params.kbId || 'default');
     formData.append('require_approval', params.requireApproval ? 'true' : 'false');
+    formData.append('deep_research', params.deepResearch ? 'true' : 'false');
     params.files.forEach((f) => formData.append('files', f));
 
     const res = await authFetch('/chat/stream', {

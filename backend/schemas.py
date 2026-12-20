@@ -31,6 +31,7 @@ class ChatRequest(BaseModel):
     session_id: Optional[str] = "default_session"
     kb_id: Optional[str] = "default"
     require_approval: Optional[bool] = False
+    deep_research: Optional[bool] = False
 
 
 class ChatResumeRequest(BaseModel):
@@ -127,6 +128,14 @@ class RagTrace(BaseModel):
     mcp_latency_ms: Optional[float] = None
     hitl_triggered: Optional[bool] = None
     hitl_approved: Optional[bool] = None
+    deep_research: Optional[bool] = None
+    research_strategy: Optional[str] = None
+    research_rounds: Optional[int] = None
+    parallel_task_count: Optional[int] = None
+    research_plan: Optional[List[dict]] = None
+    reflection_notes: Optional[List[str]] = None
+    kb_sources_count: Optional[int] = None
+    web_sources_count: Optional[int] = None
     kb_id: Optional[str] = None
     cache_hit: Optional[bool] = None
     cache_match_type: Optional[str] = None

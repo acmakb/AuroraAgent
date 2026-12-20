@@ -3,10 +3,12 @@ import json
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from agent import chat_with_agent, chat_with_agent_stream, resume_agent_stream, storage
@@ -19,7 +21,9 @@ from auth import (
     require_admin,
     resolve_role,
 )
+from cache import cache as redis_cache
 from chat_attachments import prepare_chat_attachments
+import database as database_module
 from document_loader import DocumentLoader
 from embedding import embedding_service
 from ingestion import DocumentIngestionService
@@ -29,6 +33,12 @@ from milvus_client import MilvusManager
 from milvus_writer import MilvusWriter
 from models import User
 from parent_chunk_store import ParentChunkStore
+from rate_limit import (
+    RATE_LIMIT_AUTH_PER_MIN,
+    RATE_LIMIT_CHAT_PER_MIN,
+    extract_client_ip,
+    rate_limiter,
+)
 from schemas import (
     AuthResponse,
     CacheClearResponse,
@@ -146,8 +156,80 @@ async def _write_upload_atomically(file: UploadFile, target_path: Path, max_byte
                 pass
 
 
+@router.get("/healthz")
+async def healthz():
+    """Lightweight liveness probe for Docker / Kubernetes / load balancers."""
+    return {"status": "ok", "service": "aurora-agent", "version": "0.2.0"}
+
+
+@router.get("/readyz")
+async def readyz():
+    """Readiness probe checking PostgreSQL, Redis, and Milvus connectivity & latency."""
+    def _probe_all() -> dict:
+        checks: dict[str, dict] = {}
+
+        # 1. PostgreSQL (critical dependency)
+        t0 = time.perf_counter()
+        try:
+            with database_module.engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            checks["postgres"] = {"status": "ok", "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2)}
+        except Exception as exc:
+            checks["postgres"] = {
+                "status": "error",
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                "error": str(exc)[:180],
+            }
+
+        # 2. Redis (cache + semantic cache + distributed rate limiter)
+        t1 = time.perf_counter()
+        redis_ok = redis_cache.ping()
+        checks["redis"] = {
+            "status": "ok" if redis_ok else "degraded",
+            "latency_ms": round((time.perf_counter() - t1) * 1000.0, 2),
+        }
+
+        # 3. Milvus vector engine
+        t2 = time.perf_counter()
+        try:
+            client = milvus_manager._get_client()
+            has_col = bool(client.has_collection(milvus_manager.collection_name)) if hasattr(client, "has_collection") else True
+            checks["milvus"] = {
+                "status": "ok",
+                "collection": milvus_manager.collection_name,
+                "collection_exists": has_col,
+                "latency_ms": round((time.perf_counter() - t2) * 1000.0, 2),
+            }
+        except Exception as exc:
+            checks["milvus"] = {
+                "status": "degraded",
+                "latency_ms": round((time.perf_counter() - t2) * 1000.0, 2),
+                "error": str(exc)[:180],
+            }
+
+        pg_ok = checks["postgres"]["status"] == "ok"
+        all_ok = pg_ok and checks["redis"]["status"] == "ok" and checks["milvus"]["status"] == "ok"
+        overall = "ready" if all_ok else ("degraded" if pg_ok else "not_ready")
+        return {"status": overall, "checks": checks}
+
+    report = await asyncio.to_thread(_probe_all)
+    http_status = 200 if report["status"] in ("ready", "degraded") else 503
+    return JSONResponse(status_code=http_status, content=report)
+
+
 @router.post("/auth/register", response_model=AuthResponse)
-async def register(request: RegisterRequest, db: Session = Depends(get_db)):
+async def register(
+    request: RegisterRequest,
+    http_request: Request,
+    db: Session = Depends(get_db),
+):
+    rate_limiter.enforce(
+        scope="auth_register",
+        identifier=extract_client_ip(http_request),
+        limit=RATE_LIMIT_AUTH_PER_MIN,
+        window_seconds=60,
+        detail="注册请求过于频繁",
+    )
     username = (request.username or "").strip()
     password = (request.password or "").strip()
     if not username or not password:
@@ -167,7 +249,18 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/login", response_model=AuthResponse)
-async def login(request: LoginRequest, db: Session = Depends(get_db)):
+async def login(
+    request: LoginRequest,
+    http_request: Request,
+    db: Session = Depends(get_db),
+):
+    rate_limiter.enforce(
+        scope="auth_login",
+        identifier=extract_client_ip(http_request),
+        limit=RATE_LIMIT_AUTH_PER_MIN,
+        window_seconds=60,
+        detail="登录尝试过于频繁",
+    )
     user = authenticate_user(db, request.username, request.password)
     if not user:
         raise HTTPException(status_code=401, detail="用户名或密码错误")
@@ -274,6 +367,13 @@ async def delete_session(session_id: str, current_user: User = Depends(get_curre
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat_endpoint(request: ChatRequest, current_user: User = Depends(get_current_user)):
+    rate_limiter.enforce(
+        scope="chat",
+        identifier=current_user.username,
+        limit=RATE_LIMIT_CHAT_PER_MIN,
+        window_seconds=60,
+        detail="对话请求过于频繁",
+    )
     try:
         session_id = request.session_id or "default_session"
         kb = kb_service.assert_kb_access(request.kb_id or DEFAULT_KB_ID, current_user)
@@ -285,6 +385,7 @@ async def chat_endpoint(request: ChatRequest, current_user: User = Depends(get_c
             None,
             bool(request.require_approval),
             kb["kb_id"],
+            bool(request.deep_research),
         )
         if isinstance(resp, dict):
             return ChatResponse(**resp)
@@ -318,6 +419,7 @@ async def chat_stream_endpoint(
     session_id: str | None = Form(None),
     kb_id: str | None = Form(None),
     require_approval: bool = Form(False),
+    deep_research: bool = Form(False),
     files: list[UploadFile] | None = File(None),
 ):
     content_type = (http_request.headers.get("content-type") or "").lower()
@@ -329,6 +431,7 @@ async def chat_stream_endpoint(
         session_id = payload.get("session_id") or "default_session"
         kb_id = payload.get("kb_id") or DEFAULT_KB_ID
         require_approval = bool(payload.get("require_approval", False))
+        deep_research = bool(payload.get("deep_research", False))
     else:
         message = (message or "").strip()
         session_id = session_id or "default_session"
@@ -338,6 +441,13 @@ async def chat_stream_endpoint(
     if not message and not attachments:
         raise HTTPException(status_code=400, detail="消息内容和附件不能同时为空")
 
+    rate_limiter.enforce(
+        scope="chat",
+        identifier=current_user.username,
+        limit=RATE_LIMIT_CHAT_PER_MIN,
+        window_seconds=60,
+        detail="对话请求过于频繁",
+    )
     kb = kb_service.assert_kb_access(kb_id, current_user)
 
     async def event_generator():
@@ -349,6 +459,7 @@ async def chat_stream_endpoint(
                 attachments,
                 require_approval=require_approval,
                 kb_id=kb["kb_id"],
+                deep_research=deep_research,
             ):
                 yield chunk
         except Exception as exc:

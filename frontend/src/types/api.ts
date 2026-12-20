@@ -151,6 +151,20 @@ export interface RagTrace {
   mcp_latency_ms?: number;
   hitl_triggered?: boolean;
   hitl_approved?: boolean;
+  deep_research?: boolean;
+  research_strategy?: string;
+  research_rounds?: number;
+  parallel_task_count?: number;
+  research_plan?: Array<{
+    task_id: string;
+    source: string;
+    query: string;
+    rationale?: string;
+    round?: number;
+  }>;
+  reflection_notes?: string[];
+  kb_sources_count?: number;
+  web_sources_count?: number;
   kb_id?: string;
   cache_hit?: boolean;
   cache_match_type?: string;

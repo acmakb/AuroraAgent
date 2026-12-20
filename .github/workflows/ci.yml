@@ -1,0 +1,87 @@
+name: AuroraAgent CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    name: Backend Static Audit & Pytest
+    runs-on: ubuntu-latest
+    env:
+      UV_LINK_MODE: copy
+      JWT_SECRET_KEY: ci-ephemeral-test-secret-not-for-prod
+      RATE_LIMIT_ENABLED: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Python syntax & unused import check
+        run: |
+          uv run python -c "
+          import ast, pathlib, py_compile, sys
+          files = [p for r in ('backend', 'tests', 'eval', 'scripts') for p in sorted(pathlib.Path(r).rglob('*.py'))]
+          unused = []
+          for f in files:
+              py_compile.compile(str(f), doraise=True)
+              src = f.read_text(encoding='utf-8')
+              tree = ast.parse(src, filename=str(f))
+              used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+              for node in tree.body:
+                  if isinstance(node, ast.Import):
+                      for a in node.names:
+                          name = a.asname or a.name.split('.')[0]
+                          if name not in used and 'noqa' not in src.splitlines()[node.lineno - 1]:
+                              unused.append((str(f), node.lineno, name))
+                  elif isinstance(node, ast.ImportFrom):
+                      if node.module == '__future__': continue
+                      for a in node.names:
+                          name = a.asname or a.name
+                          if name != '*' and name not in used and 'noqa' not in src.splitlines()[node.lineno - 1]:
+                              unused.append((str(f), node.lineno, name))
+          print(f'Compiled {len(files)} Python files; unused imports: {len(unused)}')
+          if unused:
+              for item in unused: print('UNUSED:', item)
+              sys.exit(1)
+          "
+
+      - name: Run full pytest regression suite
+        run: uv run pytest -v
+
+  frontend-build:
+    name: Frontend Type-Check & Vite Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check & production build
+        run: npm run build

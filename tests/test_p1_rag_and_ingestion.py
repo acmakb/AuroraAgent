@@ -315,7 +315,6 @@ def test_async_document_ingestion_queue_and_status_polling(isolated_db, monkeypa
     import ingestion as ingestion_module
     from auth import require_admin
 
-    monkeypatch.setattr(ingestion_module, "SessionLocal", isolated_db["SessionLocal"])
     monkeypatch.setattr(app_module, "init_db", lambda: None)
     monkeypatch.setattr(api_module, "UPLOAD_DIR", tmp_path)
 

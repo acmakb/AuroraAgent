@@ -21,6 +21,24 @@ class FakeCache:
 
     def __init__(self):
         self.store: dict[str, object] = {}
+        self.hashes: dict[str, dict[str, float | int]] = {}
+
+    def ping(self) -> bool:
+        return True
+
+    def hincrby(self, key: str, field: str, amount: int = 1) -> int:
+        bucket = self.hashes.setdefault(key, {})
+        bucket[field] = int(bucket.get(field, 0)) + int(amount)
+        return int(bucket[field])
+
+    def hincrbyfloat(self, key: str, field: str, amount: float) -> float:
+        bucket = self.hashes.setdefault(key, {})
+        bucket[field] = float(bucket.get(field, 0.0)) + float(amount)
+        return float(bucket[field])
+
+    def hgetall(self, key: str) -> dict[str, str]:
+        bucket = self.hashes.get(key) or {}
+        return {k: str(v) for k, v in bucket.items()}
 
     def get_json(self, key: str):
         value = self.store.get(key)
@@ -41,6 +59,7 @@ class FakeCache:
 
     def clear(self) -> None:
         self.store.clear()
+        self.hashes.clear()
 
 
 @pytest.fixture()
@@ -49,6 +68,7 @@ def isolated_db(monkeypatch, tmp_path):
     import agent as agent_module
     import database as database_module
     import models  # noqa: F401
+    import rate_limit as rate_limit_module
     import semantic_cache as semcache_module
 
     db_file = tmp_path / "aurora_test.db"
@@ -84,6 +104,8 @@ def isolated_db(monkeypatch, tmp_path):
     monkeypatch.setattr(agent_module, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(agent_module, "cache", fake_cache)
     monkeypatch.setattr(semcache_module.semantic_cache, "_cache", fake_cache)
+    monkeypatch.setattr(rate_limit_module.rate_limiter, "_cache", fake_cache)
+    rate_limit_module.rate_limiter.reset_local()
 
     yield {
         "engine": engine,
