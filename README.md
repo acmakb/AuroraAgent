@@ -6,6 +6,8 @@ AuroraAgent 是一个基于 **FastAPI + Vue 3 (Vite + TypeScript) + LangChain / 
 
 系统涵盖并发安全与零信任防护、三级分块混合检索与量化消融闭环、显式多智能体与 **LangGraph `Send` 并行深度研究**、官方 **MCP 2.4** 工具服务化、PostgreSQL 持久化 Checkpointer 与 HITL 人工审批、Multi-KB 租户隔离、Redis 两级语义缓存及全链路可观测监控看板。
 
+> 详细功能清单与底层工程实现请参阅：[功能与技术实现文档（docs/FEATURE_GUIDE.md）](docs/FEATURE_GUIDE.md)。
+
 ---
 
 ## 系统全链路架构
@@ -167,6 +169,8 @@ AuroraAgent/
 │       ├── types/               # 全局 TypeScript 接口定义（api.ts）
 │       ├── utils/               # 富文本与格式化工具（markdown.ts / format.ts）
 │       └── styles/              # 模块化设计系统（tokens / base / layout / chat / markdown / pages / index）
+├── docs/
+│   └── FEATURE_GUIDE.md         # 完整功能清单与底层工程实现文档
 ├── eval/
 │   ├── dataset.json             # 18 题多维度黄金评测集（数值超参、架构、消融、跨页可解释性）
 │   ├── run_ablation.py          # 可复现 RAG 消融实验与 LLM-as-a-Judge 评测脚本
