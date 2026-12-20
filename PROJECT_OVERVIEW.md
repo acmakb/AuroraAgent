@@ -1,256 +1,62 @@
-# AuroraAgent 项目说明
+# AuroraAgent 系统能力与架构说明
 
-## 1. 项目简介
+## 1. 项目定位
 
-AuroraAgent 是一个基于 `FastAPI + 静态 Vue3 前端 + PostgreSQL + Redis + Milvus` 的 RAG 与多工具 AI 聊天应用。
+**AuroraAgent** 是一个面向生产级标准构建的全栈 **Multi-Agent、并行 Deep Research 与 Agentic RAG 2.0 智能工作台**，技术栈涵盖：
 
-它当前已经具备这几类核心能力：
-
-- AI 聊天与流式回复
-- 本地知识库问答
-- 大模型 Tool Calling
-- 聊天附件理解
-- 会话持久化与历史管理
-- 管理员文档上传与知识库维护
-
-当前 WebUI 的视觉品牌为“极光助手 / Aurora Assistant”科技风界面。
+- **后端编排**：FastAPI、LangGraph（显式 Multi-Agent 状态机 + `Send` API 并行扇出 + PostgreSQL Checkpointer + HITL）、官方 Model Context Protocol（`mcp 2.4+`）
+- **检索与存储**：Milvus 2.5（原生中文 BM25 + `BAAI/bge-m3` 稠密向量混合检索）、PostgreSQL 15、Redis 7（语义缓存 + 分布式限流 + Cache-Aside）
+- **现代化前端**：Vue 3 + Vite + TypeScript（明暗双主题、KaTeX 公式、Mermaid 纯 SVG、右侧原文溯源抽屉、Chart.js 监控看板）
+- **工程化交付**：多阶段 `Dockerfile`、Docker Compose 全栈编排、GitHub Actions CI、75 项自动化回归测试与可复现量化评测脚本
 
 ---
 
-## 2. 已实现的主要功能
+## 2. 核心架构模块
 
-### 2.1 用户与权限
+### 2.1 显式 LangGraph Multi-Agent 与并行 Deep Research（`backend/multi_agent.py`）
+- **Supervisor 意图路由（`intent_router`）**：启发式零延迟预路由 + 结构化 LLM 路由，分发至 6 条专职通道：
+  1. `knowledge_base`：RAG 2.0 本地知识库专家子图
+  2. `deep_research`：跨源并行深度研究（LangGraph `Send` API）
+  3. `web_research`：联网搜索 / 新闻头条 / 网页正文读取（经 HITL 审批门控 + MCP 2.4 网关）
+  4. `weather`：实时天气查询（MCP 2.4）
+  5. `attachment_analyst`：多附件内容分析
+  6. `direct_chat`：通用问答、编程与推导
+- **LangGraph `Send` 并行深度研究与反思循环**：
+  - `deep_research_planner` 将复杂问题拆解为 2–3 条互补子任务（本地 KB + MCP 公网），并发扇出至多个 `research_worker`；
+  - 通过带每轮重置哨兵的 Fan-in Reducer 汇总后，由 `deep_research_reflector` 评估覆盖度，发现缺口自动触发第 2 轮并行补检；
+  - `deep_research_aggregator` 跨源去重并统一编号 `[1..N]`，交由 `synthesize` 生成带结构化对比表的流式报告。
+- **PostgreSQL Checkpointer + HITL 人工审批（`backend/checkpointer.py`）**：持久化图状态至 PostgreSQL，触发 `interrupt()` 后支持跨服务重启经 `POST /chat/resume`（`Command(resume=...)`）恢复执行。
+- **Self-RAG 引用与忠实度核验**：结合忽略代码块的确定性引用越界审计 + 按来源公平预算分配的 LLM 忠实度核验，输出 `groundedness_score` 与核验结论。
 
-- 用户注册、登录
-- JWT 鉴权
-- 普通用户 / 管理员角色区分
-- 管理员可进入文档管理页面
+### 2.2 Agentic RAG 2.0 检索与异步入库管线
+- **三级分块 + Contextual Retrieval**：[document_loader.py](backend/document_loader.py) 支持 PDF / Word / Excel / Markdown / TXT 切分 L1/L2/L3 滑动窗口，[contextual_enrichment.py](backend/contextual_enrichment.py) 为 L3 叶子块注入文档与章节定位前缀。
+- **混合检索 → Auto-merging → 原问题 Cross-Encoder 精排**：[milvus_client.py](backend/milvus_client.py) + [rag_utils.py](backend/rag_utils.py) + [reranker.py](backend/reranker.py) 实现 Milvus 2.5 原生中文 BM25 + BGE-M3 RRF 混合召回、全候选池父块合并、Jina / 本地 `mmarco-mMiniLMv2-L12-H384-v1` 自动降级精排；18 题黄金测试集消融实测 **Hit@1 `66.7% → 88.9%`、MRR@5 `0.7917 → 0.9167`**。
+- **异步文档入库（`backend/ingestion.py`）**：后台线程池处理文档入库，支持 SHA-256 校验、按 `kb_id:filename` 加锁、实时进度轮询及服务重启僵尸任务自动恢复。
 
-### 2.2 聊天能力
+### 2.3 MCP 2.4 工具与资源服务化
+- **服务端（`backend/mcp_tools_server.py`）**：基于官方 `mcp.server.mcpserver.MCPServer` 暴露 `web_search`（Tavily）、`latest_news`（NewsAPI）、`read_webpage`（Firecrawl + SSRF 校验）、`get_weather`（高德）、`kb_search` 与资源 `aurora://kb/stats`。
+- **客户端网关（`backend/mcp_gateway.py`）**：从 [mcp_servers.json](mcp_servers.json) 动态发现并经 `stdio` JSON-RPC 调度，支持管理端 `GET /mcp/servers` 实时探测。
 
-- 普通多轮聊天
-- SSE 流式输出
-- 停止生成
-- 会话历史查看、切换、删除
-- 回复中展示工具步骤
-- 回复后展示检索过程、工具调用、网页结果、新闻结果
+### 2.4 多租户 Multi-KB、Redis 语义缓存与全链路可观测性
+- **Multi-KB 租户隔离（`backend/kb_service.py`）**：普通用户可创建私有知识库并在私有库内上传/删除文档；管理员管理全局公开共享库；Milvus 检索过滤、PostgreSQL 父块主键与缓存均按 `kb_id` 隔离，删库时级联清理。
+- **Redis 两级语义缓存（`backend/semantic_cache.py`）**：L1 归一化哈希 + L2 BGE-M3 余弦匹配（阈值 `0.85`，同论文对抗负样本实测 **FPR 0.0%**，L2 `41.7×` / L1 `308.8×` 加速），多 Worker 统计通过 Redis Hash 原子共享，文档变更自动非阻塞 `SCAN` 失效。
+- **可观测性与反馈闭环（`backend/telemetry.py`）**：持久化每个请求的节点耗时瀑布、`TTFT`、Token 与估算成本、Self-RAG 忠实度及用户 👍/👎 满意度反馈。
 
-### 2.3 聊天附件
-
-- 支持在输入框左侧上传多个附件
-- 附件内容会先被后端提取文本，再与用户问题一起交给模型
-- 当前支持的附件类型包括：
-  - 文本类：`txt` `md` `markdown` `json` `csv` `log` `html` `xml` `yaml` `yml` `toml`
-  - 代码类：`py` `js` `ts` `tsx` `sql` `java` `c` `cpp` `go` `sh` `ps1` 等
-  - 文档类：`pdf` `doc` `docx` `xls` `xlsx`
-- 默认限制：
-  - 单次最多 `6` 个附件
-  - 单个附件默认最大 `10 MB`
-
-### 2.4 本地知识库 / RAG
-
-- 管理员可上传文档进入知识库
-- 文档会被切分、向量化并写入 Milvus
-- 聊天时支持本地知识库检索问答
-- 当前 RAG 相关链路已包含：
-  - 向量检索
-  - 稀疏检索 / BM25
-  - Rerank
-  - 查询改写 / 扩展
-  - 检索 trace 展示
-
-### 2.5 当前 WebUI 形态
-
-当前前端已经从早期的可爱风，调整为更偏“极光 / 科技感”的界面：
-
-- 主色调改成蓝色、青色系，整体是明亮科技风
-- 字体改为 `Inter + Noto Sans SC`
-- 左侧是固定导航栏，包含：
-  - 新建会话
-  - 历史记录
-  - 管理员设置
-- 中间主体是聊天区域，顶部有在线状态栏
-- 空白态欢迎页会直接展示系统能力概览
-- 消息区域已经做了结构化整理：
-  - 用户消息与 AI 消息分开显示
-  - 附件会以 chip 形式显示
-  - AI 回复下方可展开“工具步骤”和“检索过程”
-- 设置页已经是更清晰的双区块布局：
-  - 左侧上传区
-  - 右侧文档列表区
-- 前端代码仍然保持分文件结构：
-  - `frontend/index.html`
-  - `frontend/style.css`
-  - `frontend/script.js`
-
-### 2.6 管理端文档能力
-
-- 管理员可上传文档
-- 查看已上传文档列表
-- 删除指定文档
-- 文档上传后会进入知识库检索链路
+### 2.5 安全、并发与运维治理
+- `ContextVar` 请求级隔离消除多用户并发 SSE 串流；增量消息持久化 + 单条聚合 SQL 消除历史 trace 覆盖与 N+1 查询。
+- 严格安全防护：文件名清洗与路径边界、Milvus 参数化过滤、SSRF 防护、CORS 白名单、无 `'unsafe-eval'` 严格 CSP（`script-src 'self'`）、DOMPurify + KaTeX `trust: false` 防 XSS。
+- 分布式 Redis ZSET 滑动窗口限流（[rate_limit.py](backend/rate_limit.py)）与 `/healthz` + `/readyz` 探针。
 
 ---
 
-## 3. 当前大模型可调用的 Tools
+## 3. 现代化前端工作台（`frontend/`）
 
-模型当前可直接调用 5 个工具，定义在 `backend/tools.py`，注册位置在 `backend/agent.py`。
+基于 **Vue 3 + Vite + TypeScript** 模块化构建（编译产物挂载于后端 `frontend/dist`）：
 
-### 3.1 `get_current_weather`
-
-- 作用：查询天气
-- 数据源：高德天气接口
-- 典型用途：查询城市当前天气或天气预报
-- 依赖环境变量：
-  - `AMAP_WEATHER_API`
-  - `AMAP_API_KEY`
-
-### 3.2 `search_knowledge_base`
-
-- 作用：搜索本地知识库
-- 数据源：本地上传并索引后的文档
-- 典型用途：回答“知识库文档里怎么写”“某份资料里提到了什么”
-
-### 3.3 `search_web`
-
-- 作用：联网搜索公开网页信息
-- 数据源：Tavily
-- 典型用途：
-  - 搜索最新公开信息
-  - 搜索外部事实
-  - 找网页入口
-- 依赖环境变量：
-  - `TAVILY_API_KEY`
-
-### 3.4 `get_latest_news`
-
-- 作用：获取最新新闻头条
-- 数据源：NewsAPI
-- 支持参数：
-  - `topic`
-  - `country`
-  - `category`
-  - `max_results`
-- 典型用途：
-  - 查询某个主题的最近新闻
-  - 查询某国家头条
-  - 查询科技 / 商业 / 体育等分类新闻
-- 依赖环境变量：
-  - `NEWSAPI_KEY`
-- 备注：
-  - 免费计划通常有请求数限制
-  - 免费计划数据可能有延迟，不一定严格实时
-
-### 3.5 `read_webpage`
-
-- 作用：读取网页正文并返回清洗后的内容
-- 数据源：Firecrawl
-- 典型用途：
-  - 用户直接给 URL，让模型阅读网页
-  - 先 `search_web` 或 `get_latest_news`，再深读某一条结果
-- 依赖环境变量：
-  - `FIRECRAWL_API_KEY`
-
----
-
-## 4. 一个容易混淆的点
-
-聊天附件不是 Tool。
-
-也就是说：
-
-- 用户上传附件后，不会走模型的 tool calling
-- 附件会先被后端提取文本
-- 然后作为用户消息的一部分直接交给模型
-
-所以项目里目前有两类能力来源：
-
-- Tool：模型主动调用的外部能力
-- Attachment：用户主动上传的上下文材料
-
----
-
-## 5. 关键目录结构
-
-### 根目录
-
-- `backend/`：后端主代码
-- `frontend/`：前端静态页面
-- `data/`：本地文档、BM25 状态等数据
-- `volumes/`：Docker 持久化数据
-- `docker-compose.yml`：本地依赖服务编排
-- `.env`：运行配置
-
-### 后端核心文件
-
-- `backend/app.py`
-  - FastAPI 入口
-  - 挂载 API 与前端静态资源
-
-- `backend/api.py`
-  - 登录注册
-  - 聊天接口
-  - 流式聊天接口
-  - 会话接口
-  - 文档上传、列表、删除接口
-
-- `backend/agent.py`
-  - Agent 初始化
-  - 工具注册
-  - 普通聊天 / 流式聊天主流程
-  - 会话持久化
-
-- `backend/tools.py`
-  - 大模型可调用工具定义
-
-- `backend/chat_attachments.py`
-  - 聊天附件解析与拼装
-
-- `backend/rag_pipeline.py`
-  - 本地知识库检索主链路
-
-### 前端核心文件
-
-- `frontend/index.html`
-  - 页面结构
-
-- `frontend/style.css`
-  - 页面样式
-
-- `frontend/script.js`
-  - Vue 逻辑
-  - 聊天、会话、附件、流式事件处理
-
----
-
-## 6. 运行依赖
-
-项目当前依赖这些核心服务：
-
-- PostgreSQL：存用户、会话、消息、部分结构化数据
-- Redis：缓存会话与消息
-- Milvus：向量检索
-- MinIO / etcd：Milvus 配套依赖
-- Attu：Milvus 可视化管理
-
-这些服务在 `docker-compose.yml` 里已经配置好。
-
----
-
-## 7. 当前项目定位
-
-这个项目已经不是一个简单聊天页，而是一个：
-
-- 带登录权限的 AI 聊天系统
-- 带本地知识库问答的 RAG 系统
-- 带联网搜索、新闻检索、网页阅读能力的 Tool-Calling 系统
-- 带聊天附件理解能力的多上下文问答系统
-- 带管理员文档管理页面的知识库应用
-
-如果后续继续扩展，比较自然的方向有：
-
-- 增加更多外部 tools
-- 优化工具触发策略
-- 增加附件 OCR
-- 增加更细的消息调试 / 审计面板
-- 继续增强前端可视化与后台管理能力
+- `src/App.vue`：鉴权状态管理、SSE 流式消费、会话与反馈联动
+- `src/components/ChatWorkspace.vue` & `ChatMessageItem.vue`：对话工作台、快捷引导卡、智能吸底滚动、拖拽/粘贴附件、Deep Research 与 HITL 开关、消息操作栏（复制 / 重新生成 / 编辑重发 / 👍👎）
+- `src/components/SourceDrawer.vue`：右侧滑出式原文溯源抽屉（点击正文 `[1][2]` 高亮完整父块与页码）
+- `src/components/KnowledgeBaseView.vue`：Multi-KB 管理、拖拽上传与异步入库进度条、MCP 2.4 探测器
+- `src/components/MetricsDashboard.vue`：6 项 KPI 卡片、Chart.js 路由分布与延迟对比图表、耗时瀑布列表
+- `src/components/SidebarNav.vue`：自动命名历史会话、实时搜索、内联重命名、明暗双主题切换
+- `src/utils/markdown.ts`：Marked + 18 语言按需 Highlight.js + KaTeX 数学公式 + DOMPurify 净化 + Mermaid 纯 SVG 渲染
